@@ -1,0 +1,18 @@
+# .NET
+bin/
+obj/
+*.user
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+# iOS (the Xcode project is generated from ios/PhoneBox/project.yml by xcodegen)
+ios/PhoneBox/build/
+ios/PhoneBox/*.xcodeproj/
+ios/PhoneBox/PhoneBox/Support/Info.plist
+ios/PhoneBox/PhoneBoxKit/.build/
+# macOS
+.DS_Store

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>DeskDeck</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<!-- DeskDeck panel: three pages side by side (PC, Windows, Tabs); swipe or tap the dots. Built by panel.js. -->
+<header class="top">
+  <span class="conn" id="conn" role="status"><i></i><span id="connText">Menyambung…</span></span>
+  <nav class="dots" id="dots" aria-label="Pages"></nav>
+  <span class="clock" id="clock"></span>
+</header>
+
+<main class="pager" id="pager">
+  <section class="page" id="page-pc" data-title="PC" aria-label="PC">
+    <div class="pc-grid">
+      <div class="meters">
+        <div class="meter" id="m-cpu"><span class="m-label">CPU</span><span class="m-value">—</span><span class="m-sub"></span><div class="m-bar"><i></i></div></div>
+        <div class="meter" id="m-gpu"><span class="m-label">GPU</span><span class="m-value">—</span><span class="m-sub"></span><div class="m-bar"><i></i></div></div>
+        <div class="meter" id="m-ram"><span class="m-label">RAM</span><span class="m-value">—</span><span class="m-sub"></span><div class="m-bar"><i></i></div></div>
+        <div class="meter" id="m-net"><span class="m-label">Rangkaian</span><span class="m-value">—</span><span class="m-sub"></span></div>
+      </div>
+      <div class="player" id="player">
+        <div class="art" id="art"><span>♪</span></div>
+        <div class="track">
+          <span class="source" id="source">Muzik</span>
+          <span class="title" id="title">Tiada yang dimainkan</span>
+          <span class="artist" id="artist"></span>
+          <div class="progress"><i id="progress"></i></div>
+          <div class="times"><span id="pos">0:00</span><span id="dur">0:00</span></div>
+          <div class="controls">
+            <button type="button" id="prev" aria-label="Lagu sebelum">⏮</button>
+            <button type="button" id="play" class="big" aria-label="Main atau jeda">▶</button>
+            <button type="button" id="next" aria-label="Lagu seterusnya">⏭</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="page-windows" data-title="Windows" aria-label="Windows">
+    <div class="cols" id="cols"></div>
+  </section>
+
+  <section class="page" id="page-tabs" data-title="Tabs" aria-label="Tabs">
+    <div class="cards" id="cards"></div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="panel.js"></script>
+</body>
+</html>
