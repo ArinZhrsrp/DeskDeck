@@ -242,4 +242,6 @@
   setInterval(function () { if (current === 2) refreshVisible(); }, 5000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { pollState(); refreshVisible(); } });
   markPage();
+  // the other pages have their lists ready before the first swipe, instead of filling in after it
+  setTimeout(function () { if (current !== 1) loadWindows(); if (current !== 2) loadTabs(); }, 800);
 })();
