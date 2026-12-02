@@ -1,6 +1,7 @@
 #!/bin/bash
 # DeskDeck setup for macOS, like PhoneBox's: builds the agent, installs it in ~/Library/Application Support/DeskDeck/app,
-# starts it, and (asked, yes by default) starts it at every login.
+# starts it, and (asked, yes by default) starts it at every login. With the Android SDK it also builds the Android
+# app and offers to install it on a phone plugged in over USB (USB debugging on), as PhoneBox's setup does.
 #   ./setup.sh                  install or update
 #   ./setup.sh --yes            no questions (start at login: yes)
 #   ./setup.sh --no-autostart   do not start DeskDeck at login
@@ -61,6 +62,20 @@ echo "==> Building the agent ($RID)"
 rm -rf "$APP.new"
 dotnet publish "$ROOT/agent/DeskDeck.Agent" -f net10.0 -c Release -r "$RID" --self-contained -o "$APP.new" --nologo -v quiet
 
+echo "==> Building the Android app (for installing over USB)"
+apk=""
+if [ -n "${ANDROID_HOME:-}${ANDROID_SDK_ROOT:-}" ] || [ -f "$ROOT/android/local.properties" ] || [ -d "$HOME/Library/Android/sdk" ]; then
+  if (cd "$ROOT/android" && ./gradlew -q assembleDebug >/dev/null 2>&1); then
+    apk="$ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
+    mkdir -p "$APP.new/phone" && cp "$apk" "$APP.new/phone/DeskDeck.apk"
+    echo "    built"
+  else
+    echo "    skipped: the Android build failed (needs the Android SDK and a JDK; see README)"
+  fi
+else
+  echo "    skipped: no Android SDK on this computer (phones can still use DeskDeck in the browser)"
+fi
+
 echo "==> Installing"
 stop_agent
 if lsof -nP -iTCP:8775 -sTCP:LISTEN >/dev/null 2>&1; then
@@ -104,6 +119,28 @@ else nohup "$APP/DeskDeckAgent" >>"$LOGS/agent.log" 2>&1 & disown 2>/dev/null ||
 for _ in $(seq 1 15); do curl -fsS -o /dev/null http://127.0.0.1:8775/api/pair/status 2>/dev/null && break; sleep 1; done
 if ! curl -fsS -o /dev/null http://127.0.0.1:8775/api/pair/status 2>/dev/null; then
   echo "DeskDeck did not answer; see $LOGS/agent.log"; exit 1
+fi
+# the Android app on a phone plugged in over USB, as PhoneBox's setup offers it (the agent runs adb)
+if [ -n "$apk" ]; then
+  phones="$(curl -fsS http://127.0.0.1:8775/api/pair/usb 2>/dev/null | /usr/bin/python3 -c 'import json,sys
+d=json.load(sys.stdin)
+for p in d["phones"]:
+    if p["state"]=="device": print(p["serial"]+"\t"+(p["model"] or p["serial"]))' 2>/dev/null || true)"
+  if [ -n "$phones" ] && [ "$yes" = 1 ]; then
+    # never installs on a phone without a person saying so: --yes only answers the computer's questions
+    echo "==> Phone app: a phone is plugged in; install from the settings page (Pasang app Android) or run setup without --yes"
+  elif [ -n "$phones" ]; then
+    echo "==> Phone app"
+    echo "    USB debugging lets an allowed computer control the phone: allow only your own computers."
+    while IFS=$'\t' read -r serial model; do
+      [ -n "$serial" ] || continue
+      if ask "Install the DeskDeck app on $model (USB)?" y; then
+        echo "    installing (if the phone asks \"Install via USB?\", tap Install)…"
+        curl -fsS -X POST "http://127.0.0.1:8775/api/pair/usb/install?serial=$serial" 2>/dev/null \
+          | /usr/bin/python3 -c 'import json,sys; r=json.load(sys.stdin); print("    "+r["message"])' || echo "    the install did not answer"
+      fi
+    done <<< "$phones"
+  fi
 fi
 echo
 echo "DeskDeck is running: http://127.0.0.1:8775   (log: $LOGS/agent.log)"

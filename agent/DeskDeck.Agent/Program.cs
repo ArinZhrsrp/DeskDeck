@@ -175,6 +175,23 @@ app.MapPost("/api/pair/forget", () =>
     return Results.Ok(new { ok = true });
 });
 
+// The Android app on a phone plugged in over USB (settings page; under /api/pair, so this computer only)
+var showEmulators = Environment.GetEnvironmentVariable("DESKDECK_EMULATORS") == "1";
+app.MapGet("/api/pair/usb", async () =>
+{
+    var adb = PhoneInstall.Adb();
+    var phones = adb is null ? [] : await Task.Run(() => PhoneInstall.Phones(adb, showEmulators));
+    return Results.Json(new { adb = adb is not null, apk = PhoneInstall.Apk() is not null, phones });
+});
+app.MapPost("/api/pair/usb/install", async (string serial) =>
+{
+    if (PhoneInstall.Adb() is not { } adb) return Results.Json(new PhoneInstall.Result(false, "adb tak dijumpai di komputer ni."));
+    if (PhoneInstall.Apk() is not { } apk) return Results.Json(new PhoneInstall.Result(false, "Fail APK tiada. Jalankan setup sekali lagi untuk bina app Android."));
+    var result = await Task.Run(() => PhoneInstall.Install(adb, apk, serial));
+    log.LogInformation("USB install on {Serial}: {Message}", serial, result.Ok ? "installed" : result.Message);
+    return Results.Json(result);
+});
+
 // "Start at Login" (settings page; the same entry setup.sh / setup.ps1 write)
 object LoginState() => new { supported = LoginItem.Supported, enabled = LoginItem.Enabled, target = LoginItem.Target(),
     running = LoginItem.RunningPath, installed = LoginItem.RunningInstalled };

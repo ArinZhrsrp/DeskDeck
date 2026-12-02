@@ -85,6 +85,18 @@
   .ts-actions a:hover { text-decoration: underline; }
   #webSeg { align-self: flex-start; }
 
+  /* ---------------------------------------------------------------- USB install */
+  .usbhow { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: var(--sunk); }
+  .usbhow summary { cursor: pointer; font-weight: 600; }
+  .usbhow[open] summary { margin-bottom: 8px; }
+  .usbhow ol { margin-bottom: 8px; }
+  .usblist { display: flex; flex-direction: column; gap: 8px; }
+  .phone { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; }
+  .phone b { display: block; }
+  .phone span { color: var(--muted); font-size: 14px; }
+  .phone button { align-self: center; flex: none; }
+  .status.bad { color: var(--warn); }
+
   @media (max-width: 560px) {
     .pair { grid-template-columns: 1fr; }
     .cardhead { flex-direction: column; align-items: flex-start; }
@@ -183,6 +195,24 @@
         <p id="webOther"></p>
       </div>
     </div>
+  </section>
+
+  <section class="card" aria-labelledby="usbTitle">
+    <div>
+      <h2 id="usbTitle">Pasang app Android (kabel USB)</h2>
+      <p>Komputer ni pasang app DeskDeck terus ke telefon Android, macam PhoneBox. Tak kena sekatan "unknown apps", Auto Blocker atau kata laluan akaun vivo.</p>
+    </div>
+    <details class="usbhow" id="usbHow">
+      <summary>Sediakan telefon (sekali je)</summary>
+      <ol>
+        <li>Settings › About phone: tekan <b>Build number</b> 7 kali (Vivo: <b>Software version</b>) untuk buka Developer options.</li>
+        <li>Di <b>Developer options</b>, hidupkan <b>USB debugging</b>. Vivo, Xiaomi, OPPO: hidupkan juga <b>Install via USB</b>.</li>
+        <li>Cucuk telefon ke komputer ni dengan kabel. Bila telefon tanya <b>"Allow USB debugging?"</b>, tekan <b>Allow</b>.</li>
+      </ol>
+      <p>USB debugging bagi komputer yang kau benarkan kawal telefon. Benarkan komputer sendiri je; tarik balik di Developer options › Revoke USB debugging authorisations.</p>
+    </details>
+    <div class="usblist" id="usbList" role="status"><p>Mencari telefon…</p></div>
+    <div class="status" id="usbStatus" role="status"></div>
   </section>
 
   <section class="card" aria-labelledby="connTitle">
@@ -366,6 +396,42 @@ $('tsRetry').onclick = async () => {
   try { showWeb(await api('/api/pair/tailscale', 'POST')); } catch (_) {}
   $('tsRetry').disabled = false; $('tsRetry').textContent = 'Semak semula';
 };
+// ---------------------------------------------------------------- the Android app over USB (adb, like PhoneBox's setup)
+let usbBusy = false;
+function usbRow(title, note, button) {
+  const row = document.createElement('div'); row.className = 'phone';
+  const text = document.createElement('div'); const b = document.createElement('b'); b.textContent = title; text.append(b);
+  if (note) { const n = document.createElement('span'); n.textContent = note; text.append(n); }
+  row.append(text); if (button) row.append(button); return row;
+}
+function usbNote(text) { const p = document.createElement('p'); p.textContent = text; return p; }
+async function loadUsb() {
+  if (usbBusy || document.hidden) return;
+  let u; try { u = await api('/api/pair/usb'); } catch (_) { return; }
+  if (usbBusy) return;
+  const list = $('usbList');
+  if (!u.adb) { list.replaceChildren(usbNote('Komputer ni tiada adb (Android platform-tools). Mac: brew install android-platform-tools. Windows: pasang "SDK Platform Tools" dari developer.android.com, kemudian buka semula page ni.')); return; }
+  if (!u.apk) { list.replaceChildren(usbNote('Fail app Android belum ada di sini. Jalankan setup sekali lagi (./setup.sh atau setup.ps1) untuk bina dia.')); return; }
+  if (!u.phones.length) { list.replaceChildren(usbNote('Tiada telefon. Cucuk telefon Android dengan kabel dan hidupkan USB debugging (tengok "Sediakan telefon").')); return; }
+  list.replaceChildren(...u.phones.map((p) => {
+    const name = p.model || p.serial;
+    if (p.state === 'unauthorized') return usbRow(name, 'Buka kunci telefon dan tekan Allow pada "Allow USB debugging?".');
+    if (p.state !== 'device') return usbRow(name, 'Telefon belum sedia (' + p.state + '). Cabut dan cucuk semula kabel.');
+    const b = document.createElement('button'); b.className = 'primary'; b.textContent = 'Pasang DeskDeck';
+    b.onclick = () => usbInstall(p.serial, b);
+    return usbRow(name, 'Sedia', b);
+  }));
+}
+async function usbInstall(serial, button) {
+  usbBusy = true; button.disabled = true; button.textContent = 'Memasang…';
+  $('usbStatus').className = 'status'; $('usbStatus').textContent = 'Memasang… Kalau telefon tanya "Install via USB?", tekan Install.';
+  try {
+    const r = await api('/api/pair/usb/install?serial=' + encodeURIComponent(serial), 'POST');
+    $('usbStatus').className = 'status ' + (r.ok ? 'ok' : 'bad'); $('usbStatus').textContent = r.message;
+  } catch (e) { $('usbStatus').className = 'status bad'; $('usbStatus').textContent = 'Tak berjaya: ' + e.message; }
+  usbBusy = false; loadUsb();
+}
+loadUsb(); setInterval(loadUsb, 3000);
 loadStatus().then((s) => { if (s) $('webCheck').textContent = s.check; });
 $('pc').textContent = location.hostname;
 </script>

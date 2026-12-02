@@ -37,6 +37,15 @@ powershell -ExecutionPolicy Bypass -File setup.ps1 -Uninstall
 
 Start at login can be switched on or off later on the settings page (**Mula bila login**), like the Start at Login item in PhoneBox's menu bar. It is the same login entry setup makes (macOS: `~/Library/LaunchAgents/my.deskdeck.agent.plist`, Windows: the user's Run key), and it starts the agent that is running when you switch it on.
 
+### The Android app over USB
+
+With the Android SDK and a JDK on the computer, setup also builds the Android app and keeps it beside the agent (`phone/DeskDeck.apk`). Then, as PhoneBox's setup does, it installs the app with adb on a phone plugged in over USB, so the phone's own blocks on apps from outside the Play Store (unknown sources, Samsung's Auto Blocker, Vivo's account password) do not apply:
+
+1. On the phone: **Developer options › USB debugging** on (Vivo, Xiaomi, OPPO: **Install via USB** too). Plug it in and tap **Allow** on "Allow USB debugging?".
+2. Run setup and answer yes to "Install the DeskDeck app on … (USB)?", or press **Pasang DeskDeck** in the settings page's **Pasang app Android (kabel USB)** card.
+
+Setup asks for each phone; `--yes` / `-Yes` never installs on a phone. adb comes from the Android SDK, Homebrew (`brew install android-platform-tools`) or the PATH (`DESKDECK_ADB` overrides). The app opens on the phone when it is installed; pair it with a PIN.
+
 Pairings are kept across installs and uninstalls. On a Mac, a newly installed agent is a new program for macOS: allow it in Accessibility again. On Windows, allow DeskDeckAgent on Private networks if the firewall asks.
 
 For development, run it from the source instead (stop the installed one first, both use port 8775):

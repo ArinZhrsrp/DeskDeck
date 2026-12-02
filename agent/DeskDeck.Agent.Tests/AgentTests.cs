@@ -298,3 +298,29 @@ public class TailscaleCertTests
         Assert.Null(ts.For(null));
     }
 }
+
+public class PhoneInstallTests
+{
+    [Fact]
+    public void ParseDevices_ReadsSerialStateAndModel()
+    {
+        const string text = "* daemon started successfully\nList of devices attached\n" +
+            "10AC1D2E3F\tdevice usb:1-1 product:PD2111 model:V2111_A device:2111 transport_id:3\n" +
+            "R58N12345\tunauthorized usb:1-2 transport_id:4\n" +
+            "emulator-5554\tdevice product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:1\n\n";
+        var phones = PhoneInstall.ParseDevices(text);
+        Assert.Equal(3, phones.Count);
+        Assert.Equal(new PhoneInstall.Phone("10AC1D2E3F", "device", "V2111 A"), phones[0]);
+        Assert.Equal(new PhoneInstall.Phone("R58N12345", "unauthorized", null), phones[1]);
+        Assert.Equal("emulator-5554", phones[2].Serial);
+        Assert.Empty(PhoneInstall.ParseDevices("List of devices attached\n\n"));
+    }
+
+    [Theory]
+    [InlineData("Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]", "Uninstall")]
+    [InlineData("Failure [INSTALL_FAILED_USER_RESTRICTED: Install canceled by user]", "Install via USB")]
+    [InlineData("Failure [INSTALL_FAILED_VERIFICATION_FAILURE]", "Verify apps over USB")]
+    [InlineData("adb: device unauthorized.", "Allow")]
+    [InlineData("something new\nFailure [WHATEVER]", "Failure [WHATEVER]")]
+    public void Explain_SaysWhatToDo(string output, string expected) => Assert.Contains(expected, PhoneInstall.Explain(output));
+}
