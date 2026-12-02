@@ -58,6 +58,7 @@ internal sealed class MacWindowMover : IWindowMover
     [DllImport(ApplicationServices)] private static extern int AXUIElementCopyAttributeValue(nint element, nint attribute, out nint value);
     [DllImport(ApplicationServices)] private static extern int AXUIElementSetAttributeValue(nint element, nint attribute, nint value);
     [DllImport(ApplicationServices)] private static extern int AXUIElementSetMessagingTimeout(nint element, float seconds);
+    [DllImport(ApplicationServices)] private static extern int AXUIElementPerformAction(nint element, nint action);
     [DllImport(ApplicationServices, EntryPoint = "AXValueGetValue")] [return: MarshalAs(UnmanagedType.I1)] private static extern bool AXValueGetPoint(nint value, int type, out CGPoint point);
     [DllImport(ApplicationServices, EntryPoint = "AXValueGetValue")] [return: MarshalAs(UnmanagedType.I1)] private static extern bool AXValueGetSize(nint value, int type, out CGSize size);
     [DllImport(ApplicationServices, EntryPoint = "AXValueCreate")] private static extern nint AXValueCreatePoint(int type, ref CGPoint point);
@@ -71,7 +72,10 @@ internal sealed class MacWindowMover : IWindowMover
     private static readonly nint KNumber = Cf("kCGWindowNumber"), KPid = Cf("kCGWindowOwnerPID"), KOwner = Cf("kCGWindowOwnerName"),
         KName = Cf("kCGWindowName"), KLayer = Cf("kCGWindowLayer"), KBounds = Cf("kCGWindowBounds"), KAlpha = Cf("kCGWindowAlpha"),
         AXWindows = Cf("AXWindows"), AXTitle = Cf("AXTitle"), AXPosition = Cf("AXPosition"), AXSize = Cf("AXSize"),
-        AXMinimized = Cf("AXMinimized"), AXFullScreen = Cf("AXFullScreen");
+        AXMinimized = Cf("AXMinimized"), AXFullScreen = Cf("AXFullScreen"),
+        AXRaise = Cf("AXRaise"), AXMain = Cf("AXMain"), AXFrontmost = Cf("AXFrontmost");
+    // kCFBooleanTrue is an exported constant (a pointer to the CFBoolean), not a function
+    private static readonly nint CfTrue = Marshal.ReadIntPtr(NativeLibrary.GetExport(NativeLibrary.Load(CoreFoundation), "kCFBooleanTrue"));
 
     private readonly Lock _gate = new();
     private (long At, Dictionary<string, (string? Name, (int X, int Y, int W, int H)? Usable)> Screens)? _screens;
@@ -239,6 +243,11 @@ internal sealed class MacWindowMover : IWindowMover
                 SetSize(target.Element, w, h);
                 SetPosition(target.Element, x, y);
             }
+            // in front on its new monitor, not behind the windows already there: the window on top of its app, and the
+            // app in front (as a click on the window would do)
+            AXUIElementPerformAction(target.Element, AXRaise);
+            AXUIElementSetAttributeValue(target.Element, AXMain, CfTrue);
+            AXUIElementSetAttributeValue(app, AXFrontmost, CfTrue);
             return null;
         }
         finally

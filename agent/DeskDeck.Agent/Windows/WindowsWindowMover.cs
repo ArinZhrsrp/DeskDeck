@@ -52,6 +52,11 @@ internal sealed class WindowsWindowMover : IWindowMover
     [DllImport("user32.dll")] private static extern nint MonitorFromWindow(nint hwnd, uint flags);
     [DllImport("user32.dll")] private static extern bool ShowWindow(nint hwnd, int cmd);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint hwnd);
+    [DllImport("user32.dll")] private static extern bool BringWindowToTop(nint hwnd);
+    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint attach, uint to, bool on);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint hwnd, int attribute, out int value, int size);
 
     private const uint GW_OWNER = 4, MONITOR_DEFAULTTONEAREST = 2, MONITORINFOF_PRIMARY = 1;
@@ -94,7 +99,23 @@ internal sealed class WindowsWindowMover : IWindowMover
         if (!SetWindowPos(hwnd, 0, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE)) return "Windows would not let DeskDeck move this window";
         // it fills the new monitor (maximized, not full screen); restoring it later brings back the size placed above
         ShowWindow(hwnd, SW_MAXIMIZE);
+        ToFront(hwnd);
         return null;
+    }
+
+    /// <summary>
+    /// In front on its new monitor, not behind the windows already there. Windows lets a background program bring a
+    /// window forward only while it shares input with the one in front, so DeskDeck joins that thread for the moment.
+    /// </summary>
+    private static void ToFront(nint hwnd)
+    {
+        if (SetForegroundWindow(hwnd)) return;
+        var front = GetForegroundWindow();
+        var frontThread = front == 0 ? 0 : GetWindowThreadProcessId(front, out _);
+        var self = GetCurrentThreadId();
+        var joined = frontThread != 0 && frontThread != self && AttachThreadInput(self, frontThread, true);
+        try { BringWindowToTop(hwnd); SetForegroundWindow(hwnd); }
+        finally { if (joined) AttachThreadInput(self, frontThread, false); }
     }
 
 
