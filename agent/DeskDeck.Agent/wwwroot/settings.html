@@ -19,12 +19,16 @@
   button.danger { color: var(--warn); }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .pair { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: start; }
-  #qrBox img { display: block; width: 220px; height: 220px; border-radius: 10px; background: #fff; }
+  #qrBox img, #webQr img { display: block; width: 220px; height: 220px; border-radius: 10px; background: #fff; }
   .code { font: 700 26px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .06em; color: var(--fg); }
   .link { font: 12px/1.4 ui-monospace, Menlo, monospace; word-break: break-all; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; color: var(--muted); }
   .status { font-weight: 600; }
   .status.ok { color: var(--ok); }
   ol { margin: 0; padding-left: 20px; color: var(--muted); }
+  .pinbox { display: flex; flex-direction: column; gap: 10px; }
+  .pin { font: 700 56px/1.1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .18em; font-variant-numeric: tabular-nums; color: var(--fg); }
+  .switch { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }
+  .switch input { width: 20px; height: 20px; accent-color: var(--accent); }
   dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; }
   dt { color: var(--muted); } dd { margin: 0; font-variant-numeric: tabular-nums; }
   @media (max-width: 560px) { .pair { grid-template-columns: 1fr; } }
@@ -42,7 +46,20 @@
       <h2 id="pairTitle">Pair telefon</h2>
       <p>Telefon dan komputer mesti dalam Wi-Fi yang sama (atau Tailscale).</p>
     </div>
-    <button class="primary" id="start">Tunjuk QR untuk pair</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="primary" id="startPin">Pair dengan PIN</button>
+      <button id="start">Tunjuk QR untuk pair</button>
+    </div>
+    <div class="pinbox" id="pinBox" hidden>
+      <ol>
+        <li>Buka app DeskDeck di telefon dan pilih <b>Pair with PIN</b>.</li>
+        <li>Pilih komputer ni (<b id="pinPc">—</b>) dan taip PIN ni:</li>
+      </ol>
+      <div class="pin" id="pin" aria-live="polite">— — —</div>
+      <p>Kod semakan di telefon mesti sama: <b class="code" style="font-size:18px" id="pinCheck">—</b></p>
+      <div class="status" id="pinStatus" role="status">Menunggu telefon… (PIN tamat dalam <span id="pinLeft">2:00</span>)</div>
+      <button id="pinCancel">Tutup</button>
+    </div>
     <div class="pair" id="pairBox" hidden>
       <div id="qrBox"></div>
       <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
@@ -61,6 +78,25 @@
     </div>
   </section>
 
+  <section class="card" aria-labelledby="webTitle">
+    <div>
+      <h2 id="webTitle">Guna telefon tanpa app</h2>
+      <p>iPhone atau Android mana-mana, dalam Wi-Fi yang sama. Tak perlu pasang apa-apa.</p>
+    </div>
+    <div class="pair">
+      <div id="webQr"></div>
+      <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+        <ol>
+          <li>Scan QR ni dengan kamera telefon, atau taip alamat ni dalam Safari/Chrome: <b class="code" style="font-size:17px;word-break:break-all" id="webUrl">—</b></li>
+          <li>Kali pertama, browser beri amaran sijil ("not private"). Tekan <b>Show Details › visit this website</b> (iPhone) atau <b>Advanced › Proceed</b> (Android). Ini sijil komputer kau sendiri; kod semakan nanti mesti <b id="webCheck">—</b>.</li>
+          <li>iPhone: tekan <b>Share › Add to Home Screen</b>, kemudian buka DeskDeck dari Home Screen. Android: menu ⋮ › <b>Add to Home screen</b>.</li>
+          <li>Tekan <b>Pair dengan PIN</b> di atas dan taip PIN tu dalam telefon.</li>
+        </ol>
+        <p id="webOther"></p>
+      </div>
+    </div>
+  </section>
+
   <section class="card" aria-labelledby="connTitle">
     <h2 id="connTitle">Sambungan</h2>
     <dl>
@@ -70,6 +106,13 @@
       <dt>Kod semakan</dt><dd id="checkNow">—</dd>
     </dl>
     <p>Di Mac: benarkan DeskDeck dalam <b>System Settings › Privacy &amp; Security › Accessibility</b> (untuk pindah window) dan <b>Automation</b> (untuk tab Chrome) bila diminta.</p>
+  </section>
+
+  <section class="card" aria-labelledby="loginTitle" id="loginCard" hidden>
+    <h2 id="loginTitle">Mula bila login</h2>
+    <label class="switch"><input type="checkbox" id="loginOn"> <span>Buka DeskDeck bila aku login ke komputer ni</span></label>
+    <p id="loginNote"></p>
+    <div class="status" id="loginStatus" role="status"></div>
   </section>
 
   <section class="card" aria-labelledby="forgetTitle">
@@ -95,7 +138,7 @@ $('start').onclick = async () => {
   $('qrBox').replaceChildren(img);
   $('check').textContent = r.check; $('link').textContent = r.link; $('pc').textContent = r.pc;
   $('status').className = 'status'; $('status').innerHTML = 'Menunggu telefon… (QR tamat dalam <span id="left">5:00</span>)';
-  $('pairBox').hidden = false; $('start').hidden = true;
+  $('pairBox').hidden = false; $('pinBox').hidden = true; clearInterval(pinTimer);
   stop();
   timer = setInterval(async () => {
     const left = Math.max(0, expiresAt - Date.now());
@@ -105,6 +148,26 @@ $('start').onclick = async () => {
     else if (left === 0) { stop(); $('status').textContent = 'QR dah tamat. Tekan "Tunjuk QR untuk pair" sekali lagi.'; $('start').hidden = false; }
   }, 1000);
 };
+// PIN pairing: the phone finds this computer on the Wi-Fi by itself; the user types the PIN shown here
+let pinTimer = null;
+$('startPin').onclick = async () => {
+  const r = await api('/api/pair/pin', 'POST');
+  const claimsAtStart = r.claims;
+  $('pin').textContent = r.pin.slice(0, 3) + ' ' + r.pin.slice(3);
+  $('pinCheck').textContent = r.check; $('pinPc').textContent = r.pc;
+  $('pinStatus').className = 'status'; $('pinStatus').innerHTML = 'Menunggu telefon… (PIN tamat dalam <span id="pinLeft">2:00</span>)';
+  $('pinBox').hidden = false; $('pairBox').hidden = true; stop();
+  clearInterval(pinTimer);
+  pinTimer = setInterval(async () => {
+    const left = Math.max(0, r.expiresAt - Date.now());
+    const el = $('pinLeft'); if (el) el.textContent = Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0');
+    const s = await loadStatus();
+    if (s && s.claims > claimsAtStart) { clearInterval(pinTimer); $('pinStatus').className = 'status ok'; $('pinStatus').textContent = 'Telefon dah pair. Kau boleh tutup ni.'; $('pin').textContent = '✓'; }
+    else if (left === 0) { clearInterval(pinTimer); $('pinStatus').textContent = 'PIN dah tamat. Tekan "Pair dengan PIN" untuk PIN baru.'; $('pin').textContent = '— — —'; }
+  }, 1000);
+};
+$('pinCancel').onclick = async () => { clearInterval(pinTimer); await api('/api/pair/cancel', 'POST').catch(() => {}); $('pinBox').hidden = true; };
+
 $('cancel').onclick = async () => { stop(); await api('/api/pair/cancel', 'POST').catch(() => {}); $('pairBox').hidden = true; $('start').hidden = false; };
 $('copy').onclick = () => { navigator.clipboard.writeText($('link').textContent).then(() => { $('copy').textContent = 'Disalin'; setTimeout(() => { $('copy').textContent = 'Salin pautan'; }, 1500); }); };
 $('forget').onclick = async () => {
@@ -112,6 +175,34 @@ $('forget').onclick = async () => {
   await api('/api/pair/forget', 'POST'); $('forget').dataset.sure = ''; $('forget').textContent = 'Lupakan semua telefon';
   $('forgetStatus').textContent = 'Semua telefon dilupakan. Pair semula telefon yang kau nak guna.';
 };
+// Start at login: the same entry setup.sh / setup.ps1 make; it starts the agent that is running now
+function showLogin(s) {
+  if (!s || !s.supported) { $('loginCard').hidden = true; return; }
+  $('loginCard').hidden = false;
+  $('loginOn').checked = s.enabled;
+  let note = s.enabled ? 'Hidup. Berkuat kuasa pada login seterusnya.' : 'Tutup. DeskDeck tak akan buka sendiri bila login.';
+  if (s.enabled && s.target && s.running && s.target !== s.running) note += ' Ia buka salinan lain: ' + s.target + '. Tekan dua kali untuk tukar ke salinan ni.';
+  if (!s.installed) note += ' Ni salinan development (dotnet run): kalau folder build tu dipadam, ia tak boleh buka. Guna ./setup.sh untuk pasang betul-betul.';
+  $('loginNote').textContent = note;
+}
+api('/api/login-item').then(showLogin).catch(() => {});
+$('loginOn').onchange = async () => {
+  try {
+    const r = await api('/api/login-item?on=' + $('loginOn').checked, 'POST');
+    showLogin(r.state); $('loginStatus').textContent = r.ok ? '' : 'Tak berjaya: ' + r.error;
+  } catch (e) { $('loginStatus').textContent = 'Tak berjaya: ' + e.message; }
+};
+
+// the address a phone opens in its browser (the agent serves the panel there)
+api('/api/pair/web').then((w) => {
+  if (!w.urls.length) { $('webUrl').textContent = 'Tiada Wi-Fi'; return; }
+  $('webUrl').textContent = w.urls[0];
+  $('webOther').textContent = w.urls.length > 1 ? 'Alamat lain (contoh Tailscale): ' + w.urls.slice(1).join(', ') : '';
+  const img = new Image(); img.alt = 'QR code alamat DeskDeck untuk telefon';
+  img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(w.qr)));
+  $('webQr').replaceChildren(img);
+}).catch(() => {});
+loadStatus().then((s) => { if (s) $('webCheck').textContent = s.check; });
 $('pc').textContent = location.hostname;
 loadStatus();
 </script>

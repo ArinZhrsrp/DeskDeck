@@ -25,6 +25,8 @@ builder.WebHost.ConfigureKestrel(k =>
 });
 builder.Services.AddSingleton<SystemStats>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SystemStats>());
+// the computer on the network for PIN pairing (Bonjour)
+builder.Services.AddHostedService(sp => new Bonjour(fingerprint, cfg.LanPort, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DeskDeck")));
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
 
 var app = builder.Build();
@@ -37,6 +39,12 @@ long Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 bool IsLocal(HttpContext c) => c.Connection.LocalPort == cfg.LocalPort;
 
 // ---------------------------------------------------------------- the gate in front of every request
+// the panel calls /agent/api/…: the apps forward that to /api, and in a phone's browser it arrives as it is
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/agent/api", out var rest)) ctx.Request.Path = "/api" + rest;
+    await next();
+});
 app.Use(async (ctx, next) =>
 {
     var path = ctx.Request.Path;
@@ -48,15 +56,29 @@ app.Use(async (ctx, next) =>
         await next();
         return;
     }
-    // Wi-Fi: no browser pages (the phone apps never send Origin), the pairing claim without the key, the rest with it
-    if (ctx.Request.Headers.Origin.Count > 0) { ctx.Response.StatusCode = 403; return; }
+    // Wi-Fi: the phone apps never send Origin; the panel in a phone's browser sends its own (https://<this computer>:<LanPort>).
+    // Any other web page is refused.
+    if (ctx.Request.Headers.Origin is { Count: > 0 } lanOrigin && lanOrigin.ToString() != $"https://{ctx.Request.Host}") { ctx.Response.StatusCode = 403; return; }
+    // the panel itself, its icons, and what a browser needs to pair: no key (the API behind it needs one)
+    if (HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsHead(ctx.Request.Method))
+    {
+        if (path == "/") { ctx.Response.Redirect("/app/"); return; }
+        if (path.StartsWithSegments("/app") || path == "/api/pair/hello")
+        {
+            ctx.Response.Headers.XFrameOptions = "DENY";
+            ctx.Response.Headers.ContentSecurityPolicy = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
+            ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+            await next();
+            return;
+        }
+    }
     if (path == "/api/pair/claim" && HttpMethods.IsPost(ctx.Request.Method))
     {
         ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = 1024;
         await next();
         return;
     }
-    if (path.StartsWithSegments("/api/pair") || path == "/" || path.StartsWithSegments("/settings")) { ctx.Response.StatusCode = 404; return; }
+    if (path.StartsWithSegments("/api/pair") || path.StartsWithSegments("/api/login-item") || path == "/" || path.StartsWithSegments("/settings")) { ctx.Response.StatusCode = 404; return; }
     if (!Lan.Authorized(ctx.Request.Headers.Authorization, cfg.Token)) { ctx.Response.StatusCode = 403; return; }
     await next();
 });
@@ -66,11 +88,6 @@ app.Use(async (ctx, next) =>
 // in a browser, and its /agent/api/… requests reach the API as the phone app forwards them.
 if (Environment.GetEnvironmentVariable("DESKDECK_PANEL_DIR") is { Length: > 0 } panelDir && Directory.Exists(panelDir))
 {
-    app.Use(async (ctx, next) =>
-    {
-        if (IsLocal(ctx) && ctx.Request.Path.StartsWithSegments("/agent/api", out var rest)) ctx.Request.Path = "/api" + rest;
-        await next();
-    });
     app.UseStaticFiles(new StaticFileOptions
     {
         FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(Path.GetFullPath(panelDir)),
@@ -79,8 +96,25 @@ if (Environment.GetEnvironmentVariable("DESKDECK_PANEL_DIR") is { Length: > 0 } 
     });
     app.MapGet("/panel", () => Results.Redirect("/panel/index.html"));
 }
-// routes are matched here, after the preview's path rewrite above
+// ---------------------------------------------------------------- the panel for a phone's browser: https://<computer>:<LanPort>/app/
+var appDir = Environment.GetEnvironmentVariable("DESKDECK_PANEL_DIR") is { Length: > 0 } devPanel && Directory.Exists(devPanel)
+    ? Path.GetFullPath(devPanel) : Path.Combine(AppContext.BaseDirectory, "panel");
+if (Directory.Exists(appDir))
+{
+    var appFiles = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(appDir);
+    var types = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+    types.Mappings[".webmanifest"] = "application/manifest+json";
+    app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = appFiles, RequestPath = "/app" });
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = appFiles, RequestPath = "/app", ContentTypeProvider = types,
+        OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache",
+    });
+}
+
+// routes are matched here, after the path rewrite above
 app.UseRouting();
+app.MapGet("/app", () => Results.Redirect("/app/"));
 
 // ---------------------------------------------------------------- settings page and pairing (this computer only)
 app.MapGet("/", () => Results.File(Path.Combine(AppContext.BaseDirectory, "wwwroot", "settings.html"), "text/html; charset=utf-8"));
@@ -92,7 +126,20 @@ app.MapPost("/api/pair/start", () =>
     return Results.Json(new { pc = Environment.MachineName, hosts, port = cfg.LanPort, expiresAt, claims = codes.Claims,
         check = PairingCodes.Check(fingerprint), link, qr = PairingCodes.Svg(link) });
 });
-app.MapPost("/api/pair/cancel", () => { codes.Cancel(); return Results.Ok(); });
+app.MapPost("/api/pair/cancel", () => { codes.Cancel(); codes.CancelPin(); return Results.Ok(); });
+app.MapPost("/api/pair/pin", () =>
+{
+    var (pin, expiresAt) = codes.StartPin(Now());
+    return Results.Json(new { pin, expiresAt, claims = codes.Claims, check = PairingCodes.Check(fingerprint), pc = Environment.MachineName });
+});
+// what a phone's browser shows before it pairs: which computer, and the certificate the proof is made over
+app.MapGet("/api/pair/hello", () => Results.Json(new { pc = Environment.MachineName, fingerprint, check = PairingCodes.Check(fingerprint) }));
+// the address a phone opens in its browser, and its QR code (settings page)
+app.MapGet("/api/pair/web", () =>
+{
+    var urls = Lan.Addresses().Select(h => $"https://{h}:{cfg.LanPort}/").ToArray();
+    return Results.Json(new { urls, qr = urls.Length > 0 ? PairingCodes.Svg(urls[0]) : null });
+});
 app.MapGet("/api/pair/status", () => Results.Json(new { claims = codes.Claims, check = PairingCodes.Check(fingerprint), hosts = Lan.Addresses(), port = cfg.LanPort }));
 app.MapPost("/api/pair/forget", () =>
 {
@@ -102,15 +149,29 @@ app.MapPost("/api/pair/forget", () =>
     return Results.Ok(new { ok = true });
 });
 
+// "Start at Login" (settings page; the same entry setup.sh / setup.ps1 write)
+object LoginState() => new { supported = LoginItem.Supported, enabled = LoginItem.Enabled, target = LoginItem.Target(),
+    running = LoginItem.RunningPath, installed = LoginItem.RunningInstalled };
+app.MapGet("/api/login-item", () => Results.Json(LoginState()));
+app.MapPost("/api/login-item", (bool on) =>
+{
+    var error = LoginItem.Set(on);
+    if (error is null) log.LogInformation("start at login: {State}", on ? "on" : "off");
+    return Results.Json(new { ok = error is null, error, state = LoginState() });
+});
+
 // the phone trades the one-time code for the phone key (PhoneBox app contract: fingerprint and token are required)
 app.MapPost("/api/pair/claim", async (HttpRequest req) =>
 {
-    string? code = null;
-    try { code = (await req.ReadFromJsonAsync<PairClaim>())?.Code; }
+    PairClaim? claim = null;
+    try { claim = await req.ReadFromJsonAsync<PairClaim>(); }
     catch (Exception e) when (e is JsonException or BadHttpRequestException or IOException or InvalidOperationException) { }
-    if (code is not { Length: > 0 and <= 64 } || !codes.Claim(code, Now()))
+    // a QR code's one-time code, or a PIN's proof (HMAC of the PIN over the fingerprint the phone pinned)
+    var ok = claim?.Code is { Length: > 0 and <= 64 } code ? codes.Claim(code, Now())
+        : claim?.Proof is { Length: 64 } proof && codes.ClaimPin(proof, fingerprint, Now());
+    if (!ok)
     {
-        log.LogInformation("pairing: a code was refused");
+        log.LogInformation("pairing: a code or PIN was refused");
         return Results.StatusCode(403);
     }
     log.LogInformation("pairing: a phone paired ({Model})", req.Headers["X-PhoneBox-Model"].ToString());

@@ -53,7 +53,9 @@ struct PairingService {
             request.setValue(DeviceIdentity.model, forHTTPHeaderField: "X-PhoneBox-Model")
             request.setValue(DeviceIdentity.appVersion, forHTTPHeaderField: "X-PhoneBox-App")
             request.setValue("ios", forHTTPHeaderField: "X-PhoneBox-Platform")
-            request.httpBody = try? JSONSerialization.data(withJSONObject: ["code": link.code])
+            // a QR link sends its one-time code; PIN pairing sends proof of the PIN for the certificate pinned here
+            let body: [String: String] = link.pin.map { ["proof": PairLink.proof(pin: $0, fingerprint: link.fingerprint)] } ?? ["code": link.code]
+            request.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
             pinned.resetMismatch()
             let result: (HTTPURLResponse, Data)

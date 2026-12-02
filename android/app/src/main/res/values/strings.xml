@@ -10,7 +10,17 @@
     <string name="pair_failed_title">Pairing did not work</string>
     <!-- %1$s is the computer's name, %2$s its addresses. -->
     <string name="pair_failed_unreachable">Could not reach %1$s at %2$s. The phone and the computer must be on the same network (or both on Tailscale), and the computer\'s firewall must allow DeskDeck.</string>
-    <string name="pair_failed_code">%1$s did not accept the code: it works once and for 5 minutes. Start pairing again on the computer.</string>
+    <string name="pair_failed_code">%1$s did not accept the PIN or code. A PIN works once, for 2 minutes (a QR code for 5). Start pairing again on the computer.</string>
+    <string name="pin_title">Pair with PIN</string>
+    <string name="pin_looking">Looking for DeskDeck on this Wi-Fi…\n\nThe DeskDeck agent must be running on the computer, and this phone on the same Wi-Fi (or Tailscale).</string>
+    <string name="pin_pick">Choose your computer</string>
+    <string name="pin_enter_title">PIN shown on %1$s</string>
+    <string name="pin_enter_hint">6-digit PIN</string>
+    <string name="pin_enter_message">On the computer\'s DeskDeck page, choose \"Pair dengan PIN\". The PIN works once, for 2 minutes.</string>
+    <string name="pin_continue">Continue</string>
+    <string name="pin_bad">Type the 6 digits shown on the computer.</string>
+    <string name="pin_unusable">This computer\'s announcement could not be used. Update the DeskDeck agent, or pair with the QR code.</string>
+    <string name="pin_failed">Could not look for computers on this network (error %1$d).</string>
     <string name="pair_failed_answer">%1$s answered %2$d.</string>
     <string name="pair_failed_certificate">The computer has a different certificate than the QR code. Start pairing again.</string>
     <string name="ok">OK</string>

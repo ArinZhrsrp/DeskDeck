@@ -57,6 +57,57 @@ public sealed class PairingCodes
         }
     }
 
+    // ---------------------------------------------------------------- PIN pairing
+    // The phone finds the computer through Bonjour (name, addresses, port and certificate fingerprint) and the user types
+    // the 6-digit PIN shown on the computer. The phone never sends the PIN itself: it sends HMAC-SHA256(PIN, the
+    // fingerprint it pinned), so a PIN typed into a look-alike computer is useless to it as is. Trust in the certificate
+    // comes from the first connection (the check code on both screens lets the user compare), unlike the QR code, which
+    // carries the fingerprint itself.
+
+    public const long PinLifetimeMs = 2 * 60_000;
+    public const int PinMaxFailures = 5;
+    private string? _pin;
+    private long _pinExpiresAt;
+    private int _pinFailures;
+
+    /// <summary>A new 6-digit PIN; the previous one stops working.</summary>
+    public (string Pin, long ExpiresAt) StartPin(long nowMs)
+    {
+        var pin = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+        lock (_lock)
+        {
+            _pin = pin;
+            _pinExpiresAt = nowMs + PinLifetimeMs;
+            _pinFailures = 0;
+            return (pin, _pinExpiresAt);
+        }
+    }
+
+    public void CancelPin() { lock (_lock) _pin = null; }
+
+    /// <summary>True once when <paramref name="proof"/> is HMAC(current PIN, this computer's fingerprint); 5 misses end the PIN.</summary>
+    public bool ClaimPin(string? proof, string fingerprint, long nowMs)
+    {
+        lock (_lock)
+        {
+            if (_pin is null || string.IsNullOrEmpty(proof)) return false;
+            if (nowMs > _pinExpiresAt) { _pin = null; return false; }
+            var expected = Encoding.UTF8.GetBytes(Proof(_pin, fingerprint));
+            if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(proof.ToLowerInvariant()), expected))
+            {
+                if (++_pinFailures >= PinMaxFailures) _pin = null;
+                return false;
+            }
+            _pin = null; // one phone per PIN
+            Interlocked.Increment(ref _claims);
+            return true;
+        }
+    }
+
+    /// <summary>What the phone sends for a PIN: HMAC-SHA256 keyed with the PIN over the fingerprint (lower-case hex), as lower-case hex.</summary>
+    public static string Proof(string pin, string fingerprint) =>
+        Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(pin), Encoding.UTF8.GetBytes(fingerprint.ToLowerInvariant()))).ToLowerInvariant();
+
     /// <summary>
     /// The link in the QR code. The phone's camera opens it in the DeskDeck app (deskdeck://), or it is pasted into the app.
     /// The PhoneBox apps read the same fields: v, pc, fp, port, h (addresses) and c (the code).
@@ -81,4 +132,5 @@ public sealed class PairingCodes
     }
 }
 
-public sealed record PairClaim(string? Code);
+/// <summary>The claim body: a QR code's one-time <see cref="Code"/>, or a PIN's <see cref="Proof"/>.</summary>
+public sealed record PairClaim(string? Code, string? Proof = null);

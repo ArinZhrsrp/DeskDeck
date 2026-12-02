@@ -28,6 +28,10 @@ targets:
       path: Support/Info.plist
       properties:
         CFBundleDisplayName: DeskDeck
+        # the computer's QR code holds a deskdeck://pair link: the iPhone Camera opens it in DeskDeck
+        CFBundleURLTypes:
+          - CFBundleURLName: my.deskdeck.pair
+            CFBundleURLSchemes: [deskdeck]
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         LSRequiresIPhoneOS: true
@@ -46,6 +50,8 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSCameraUsageDescription: DeskDeck scans the pairing QR code that your desktop agent shows.
         NSLocalNetworkUsageDescription: DeskDeck connects to your paired computer on the local network or Tailscale.
+        NSBonjourServices:
+          - _deskdeck._tcp
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:

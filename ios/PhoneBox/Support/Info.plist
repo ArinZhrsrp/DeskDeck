@@ -18,12 +18,27 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>0.1.0</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>my.deskdeck.pair</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>deskdeck</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_deskdeck._tcp</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>DeskDeck scans the pairing QR code that your desktop agent shows.</string>
 	<key>NSLocalNetworkUsageDescription</key>

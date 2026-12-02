@@ -46,6 +46,57 @@ public class PairingTests
 
     [Fact]
     public void Check_IsTheFingerprintsStartInTwoGroups() => Assert.Equal("A4A0 C4F5", PairingCodes.Check("a4a0c4f5e52df1451aec"));
+
+    // the same reference value is checked by the iOS and Android apps' tests
+    private const string Fp = "a4a0c4f5e52df1451aecc8888a932e319f20a2aae3e132d9b2838b0d2f764bb3";
+
+    [Fact]
+    public void Proof_IsHmacOfThePinOverTheFingerprint() =>
+        Assert.Equal("f958c122bf8910ca23adcc9a13dfca333bd587d730bcf61d4cd7b7295ed0eb90", PairingCodes.Proof("482913", Fp));
+
+    [Fact]
+    public void StartPin_IsSixDigits() => Assert.Matches("^[0-9]{6}$", new PairingCodes().StartPin(0).Pin);
+
+    [Fact]
+    public void ClaimPin_WorksOnceWithTheRightProof()
+    {
+        var codes = new PairingCodes();
+        var (pin, _) = codes.StartPin(0);
+        Assert.True(codes.ClaimPin(PairingCodes.Proof(pin, Fp), Fp, 1));
+        Assert.False(codes.ClaimPin(PairingCodes.Proof(pin, Fp), Fp, 2)); // one phone per PIN
+    }
+
+    [Fact]
+    public void ClaimPin_RefusesAProofMadeForAnotherCertificate()
+    {
+        // a phone that pinned a look-alike computer's certificate proves the PIN for that certificate, not this one
+        var codes = new PairingCodes();
+        var (pin, _) = codes.StartPin(0);
+        Assert.False(codes.ClaimPin(PairingCodes.Proof(pin, new string('b', 64)), Fp, 1));
+    }
+
+    [Fact]
+    public void ClaimPin_EndsAfterFiveMissesOrTwoMinutes()
+    {
+        var codes = new PairingCodes();
+        var (pin, _) = codes.StartPin(0);
+        for (var i = 0; i < PairingCodes.PinMaxFailures; i++) Assert.False(codes.ClaimPin(new string('0', 64), Fp, 1));
+        Assert.False(codes.ClaimPin(PairingCodes.Proof(pin, Fp), Fp, 2));
+
+        var (pin2, expiresAt) = codes.StartPin(0);
+        Assert.False(codes.ClaimPin(PairingCodes.Proof(pin2, Fp), Fp, expiresAt + 1));
+    }
+
+    [Fact]
+    public void BonjourTxt_CarriesWhatAPairingLinkCarries()
+    {
+        var txt = Bonjour.Txt("My Mac", Fp, 8776, ["192.168.1.5", "100.64.0.2"]);
+        Assert.Equal("1", txt["v"]);
+        Assert.Equal("My Mac", txt["pc"]);
+        Assert.Equal(Fp, txt["fp"]);
+        Assert.Equal("8776", txt["port"]);
+        Assert.Equal("192.168.1.5,100.64.0.2", txt["h"]);
+    }
 }
 
 public class LanTests
@@ -158,3 +209,37 @@ public class MacMediaTests
     }
 }
 #endif
+
+public class LoginItemTests
+{
+    [Fact]
+    public void Plist_StartsTheGivenProgramAndReadsBack()
+    {
+        var text = LoginItem.PlistText("/Users/a & b/DeskDeck/app/DeskDeckAgent");
+        Assert.Contains("<string>my.deskdeck.agent</string>", text);
+        Assert.Contains("<key>RunAtLoad</key><true/>", text);
+        Assert.Contains("/opt/homebrew/bin", text); // nowplaying-cli from Homebrew
+        Assert.Equal("/Users/a & b/DeskDeck/app/DeskDeckAgent", LoginItem.PlistProgram(text));
+    }
+
+#if !WINDOWS
+    [Fact]
+    public void Set_WritesAndRemovesTheLaunchAgent()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        var saved = LoginItem.MacPlist;
+        var dir = Path.Combine(Path.GetTempPath(), "deskdeck-test-" + Guid.NewGuid());
+        LoginItem.MacPlist = Path.Combine(dir, "my.deskdeck.agent.plist");
+        try
+        {
+            Assert.False(LoginItem.Enabled);
+            Assert.Null(LoginItem.Set(true));
+            Assert.True(LoginItem.Enabled);
+            Assert.Equal(Environment.ProcessPath, LoginItem.Target());
+            Assert.Null(LoginItem.Set(false));
+            Assert.False(LoginItem.Enabled);
+        }
+        finally { LoginItem.MacPlist = saved; if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+#endif
+}

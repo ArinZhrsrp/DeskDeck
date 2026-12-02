@@ -843,7 +843,7 @@ class AgentLink(private val context: Context) {
      * one-time code for the Wi-Fi key. The certificate fingerprint in the link is pinned from the first connection,
      * as with USB pairing, so the key only ever goes to that computer.
      */
-    class PairLink(val pc: String, val fingerprint: String, val port: Int, val hosts: List<String>, val code: String) {
+    class PairLink(val pc: String, val fingerprint: String, val port: Int, val hosts: List<String>, val code: String, val pin: String? = null) {
         /**
          * The start of the certificate fingerprint, shown on the computer next to the QR code and in the phone's
          * confirmation: a link from anyone else (another computer, a message) shows a different code.
@@ -894,6 +894,33 @@ class AgentLink(private val context: Context) {
                 val pc = q["pc"].orEmpty().filter { it >= ' ' }.take(64).ifBlank { "your computer" }
                 return PairLink(pc, fp, port, hosts, code)
             }
+
+            fun isPin(pin: String): Boolean = pin.length == 6 && pin.all { it in '0'..'9' }
+
+            /**
+             * A computer found on the Wi-Fi (Bonjour `_deskdeck._tcp`, the TXT record carries v, pc, fp, port, h)
+             * and the 6-digit PIN its DeskDeck page shows. Null when the record or the PIN is unusable.
+             */
+            fun fromDiscovery(txt: Map<String, String>, pin: String): PairLink? {
+                if (!isPin(pin) || txt["v"] != "1") return null
+                val fp = txt["fp"]?.lowercase()?.takeIf { FINGERPRINT.matches(it) } ?: return null
+                val port = txt["port"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
+                val hosts = txt["h"].orEmpty().split(',').map { it.trim() }.filter { isLocalAddress(it) }.take(8)
+                if (hosts.isEmpty()) return null
+                val pc = txt["pc"].orEmpty().filter { it >= ' ' }.take(64).ifBlank { "your computer" }
+                return PairLink(pc, fp, port, hosts, "", pin)
+            }
+
+            /**
+             * What the phone sends instead of the PIN: HMAC-SHA256 keyed with the PIN over the fingerprint it pinned,
+             * lower-case hex. The agent checks it against its own certificate, so the PIN never crosses the network
+             * and a proof made for a look-alike computer's certificate is refused.
+             */
+            fun proof(pin: String, fingerprint: String): String {
+                val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+                mac.init(javax.crypto.spec.SecretKeySpec(pin.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+                return mac.doFinal(fingerprint.lowercase().toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+            }
         }
     }
 
@@ -919,7 +946,8 @@ class AgentLink(private val context: Context) {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")
                 c.setRequestProperty("X-PhoneBox-Model", deviceModel)
-                c.outputStream.use { it.write(JSONObject().put("code", link.code).toString().toByteArray()) }
+                val body = link.pin?.let { JSONObject().put("proof", PairLink.proof(it, link.fingerprint)) } ?: JSONObject().put("code", link.code)
+                c.outputStream.use { it.write(body.toString().toByteArray()) }
                 when (c.responseCode) {
                     200 -> {}
                     403 -> return PairFailure.CodeRejected(link.pc)

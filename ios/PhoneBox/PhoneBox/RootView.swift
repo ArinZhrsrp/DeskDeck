@@ -3,6 +3,8 @@ import PhoneBoxKit
 
 struct RootView: View {
     @EnvironmentObject private var pairing: PairingStore
+    /// A deskdeck://pair link opened from outside the app: the iPhone Camera scanning the computer's QR code.
+    @State private var incomingLink: PairLink?
 
     var body: some View {
         Group {
@@ -11,6 +13,24 @@ struct RootView: View {
             } else {
                 UnpairedView()
             }
+        }
+        .onOpenURL { url in
+            guard let link = PairLink(urlString: url.absoluteString) else { return }
+            pairing.errorMessage = nil
+            incomingLink = link
+        }
+        .sheet(item: $incomingLink) { link in
+            PairConfirmationView(
+                link: link,
+                busy: pairing.isPairing,
+                onCancel: { incomingLink = nil },
+                onConfirm: {
+                    Task { @MainActor in
+                        await pairing.pair(with: link)
+                        incomingLink = nil
+                    }
+                }
+            )
         }
     }
 }

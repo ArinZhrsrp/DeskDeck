@@ -6,7 +6,7 @@ A desk panel on your phone for your computer:
 - **Windows**: the windows on each monitor, in the order the monitors stand on your desk; one tap moves a window to another monitor and fills it (not full screen).
 - **Tabs**: the open Chrome, Edge or Brave windows as cards, with their tabs; tap a tab to show it on the computer.
 
-Phones connect over Wi-Fi (or Tailscale) only, after pairing once with a QR code. Nothing goes through the internet.
+Phones connect over Wi-Fi (or Tailscale) only, after pairing once with a 6-digit PIN (or a QR code), in the app or straight from the phone's browser (Add to Home Screen, no app install). Nothing goes through the internet.
 
 DeskDeck builds on [PhoneBox](https://github.com/ersinkoc/phonebox) (MIT, see `LICENSE.phonebox`): its Android and iOS apps are used, renamed, with DeskDeck's own web panel, and DeskDeck's agent speaks the same pairing and HTTPS exchange they expect.
 
@@ -14,23 +14,56 @@ DeskDeck builds on [PhoneBox](https://github.com/ersinkoc/phonebox) (MIT, see `L
 
 | Folder | What |
 |---|---|
-| `agent/DeskDeck.Agent` | The computer side (.NET 10, macOS and Windows): settings page with the pairing QR code, HTTPS API for the phone |
+| `agent/DeskDeck.Agent` | The computer side (.NET 10, macOS and Windows): settings page for pairing (PIN or QR code), HTTPS API for the phone |
 | `agent/DeskDeck.Agent.Tests` | Its tests |
 | `android/app/src/main/assets/www` | The phone panel (`index.html`, `panel.css`, `panel.js`), shared by Android and iOS |
 | `android/` | The Android app (package `my.deskdeck.app`) |
 | `ios/PhoneBox/` | The iOS app (bundle `my.deskdeck.ios`), generated with XcodeGen |
 
-## Run the agent
+## Install the agent
 
-Needs the .NET 10 SDK.
+Needs the .NET 10 SDK. Like PhoneBox's setup, this builds the agent, installs it, starts it, and asks whether to start it at every login (yes by default):
+
+```sh
+./setup.sh                  # macOS: installs in ~/Library/Application Support/DeskDeck/app, log in ~/Library/Logs/DeskDeck
+./setup.sh --no-autostart   # install without starting at login
+./setup.sh --uninstall      # stop and remove it
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File setup.ps1               # Windows: %LOCALAPPDATA%\DeskDeck\app, no admin
+powershell -ExecutionPolicy Bypass -File setup.ps1 -Uninstall
+```
+
+Start at login can be switched on or off later on the settings page (**Mula bila login**), like the Start at Login item in PhoneBox's menu bar. It is the same login entry setup makes (macOS: `~/Library/LaunchAgents/my.deskdeck.agent.plist`, Windows: the user's Run key), and it starts the agent that is running when you switch it on.
+
+Pairings are kept across installs and uninstalls. On a Mac, a newly installed agent is a new program for macOS: allow it in Accessibility again. On Windows, allow DeskDeckAgent on Private networks if the firewall asks.
+
+For development, run it from the source instead (stop the installed one first, both use port 8775):
 
 ```sh
 dotnet run --project agent/DeskDeck.Agent
 ```
 
-Then open <http://127.0.0.1:8775>, choose **Tunjuk QR untuk pair** and scan the code with the phone (or paste the link in the app). Phones use port 8776.
+## Pair a phone
+
+Open <http://127.0.0.1:8775> on the computer and choose **Pair dengan PIN**. In the phone app choose **Pair with PIN** (Android opens it by itself until a computer is paired; later, tap the connection name at the top left of the panel; iOS: ⋯ › Pair another computer). Pick the computer, type the PIN, and check that the check code on the phone matches the one on the computer.
+
+The phone finds the computer with Bonjour (`_deskdeck._tcp`) and never sends the PIN: it sends an HMAC of the PIN over the certificate fingerprint it pinned, which the agent checks against its own certificate. A PIN works once, for 2 minutes, and is dropped after 5 wrong tries.
+
+If the phone does not find the computer (some networks block Bonjour), choose **Tunjuk QR untuk pair** and scan the code instead, or paste the link in the app. Phones use port 8776.
 
 On a Mac, allow the agent in **System Settings › Privacy & Security › Accessibility** (moving windows) and **Automation** (browser tabs) when macOS asks. Music on a Mac reads the system's Now Playing through `nowplaying-cli` (`brew install nowplaying-cli`); without it, Spotify and Music still work.
+
+### Use it without an app (any iPhone or Android)
+
+The agent also serves the panel itself at `https://<computer>:8776/app/`, so a phone needs no app, no Xcode and no cable: only the same Wi-Fi. The settings page's **Guna telefon tanpa app** card shows the address as a QR code.
+
+1. Open the address in Safari or Chrome. The certificate is DeskDeck's own, so the browser warns the first time: check that the check code on the page matches the computer's, then **Show Details › visit this website** (Safari) or **Advanced › Proceed** (Chrome).
+2. iPhone: **Share › Add to Home Screen**, then open DeskDeck from the Home Screen. Android: **⋮ › Add to Home screen**.
+3. Pair there with **Pair dengan PIN** from the computer. On an iPhone, a Home Screen app keeps its own storage, apart from Safari, so pair from the Home Screen icon, not in Safari.
+
+The browser keeps the phone key in its storage and sends it with every request. Over Wi-Fi the agent serves only the panel files, the pairing hello and the PIN claim without a key; everything else needs it, and requests from other sites are refused.
 
 Settings, the certificate and the phone key live in `~/Library/Application Support/DeskDeck` (macOS) or `%APPDATA%\DeskDeck` (Windows). **Lupakan semua telefon** on the settings page makes every phone pair again.
 
@@ -68,9 +101,10 @@ xcodebuild -project PhoneBox.xcodeproj -scheme PhoneBox -sdk iphonesimulator -de
 ```sh
 dotnet test agent/DeskDeck.Agent.Tests
 swift test --package-path ios/PhoneBox/PhoneBoxKit
+cd android && ./gradlew :app:testDebugUnitTest --tests '*PinPairingTest*'
 ```
 
 ## Not done yet
 
-- The Windows build compiles but has not run on a Windows PC. Its GPU reading is empty for now, and the Tabs page is macOS only.
+- The Windows build compiles but has not run on a Windows PC (its Bonjour announcement and `setup.ps1` included). Its GPU reading is empty for now, and the Tabs page is macOS only.
 - Pairing only over Wi-Fi or Tailscale (no USB).

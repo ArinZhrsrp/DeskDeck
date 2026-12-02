@@ -11,6 +11,8 @@
     <RootNamespace>DeskDeck.Agent</RootNamespace>
     <Product>DeskDeck</Product>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Windows: no console window when it starts with Windows (install-windows.ps1) -->
+    <OutputType Condition="$(TargetFramework.Contains('-windows'))">WinExe</OutputType>
   </PropertyGroup>
 
   <ItemGroup Condition="$(TargetFramework.Contains('-windows'))">
@@ -25,6 +27,9 @@
     <PackageReference Include="QRCoder" Version="1.9.0" />
     <InternalsVisibleTo Include="DeskDeck.Agent.Tests" />
     <Content Update="wwwroot/**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- the phone panel, served at https://<computer>:<LanPort>/app/ for phones without the app (Safari, Chrome) -->
+    <Content Include="../../android/app/src/main/assets/www/**" Exclude="../../android/app/src/main/assets/www/storage-move.html"
+             LinkBase="panel" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

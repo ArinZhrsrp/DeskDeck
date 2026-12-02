@@ -515,7 +515,10 @@ class MainActivity : Activity(), SensorEventListener {
         if (panelPreferences.getBoolean(STORAGE_MOVED, false)) loadPanel() else moveStorage()
         hideSystemUi()
         if (savedInstanceState == null) standbyNoteAgentWake(intent)   // not again after a configuration change
+        val pairingLink = intent?.data != null
         handlePairingLink(intent)
+        // nothing paired yet: go straight to pairing with a PIN (a QR link being handled has its own dialog)
+        if (savedInstanceState == null && !pairingLink && link.connectionInfo() == null) showPinPairing()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -529,7 +532,12 @@ class MainActivity : Activity(), SensorEventListener {
     private fun handlePairingLink(intent: Intent?) {
         val pairing = AgentLink.PairLink.parse(intent?.data) ?: return
         intent?.data = null // not again after a configuration change
-        val context = pairingContext()
+        confirmPairing(pairing, pairingContext())
+    }
+
+    /** Ask before pairing: the computer, its addresses and the check code the computer's page shows. */
+    private fun confirmPairing(pairing: AgentLink.PairLink, context: Context) {
+        if (isFinishing || isDestroyed) return
         AlertDialog.Builder(this)
             .setTitle(context.getString(R.string.pair_title))
             .setMessage(context.getString(R.string.pair_message, pairing.pc, pairing.hosts.joinToString(), pairing.port, pairing.check))
@@ -538,6 +546,121 @@ class MainActivity : Activity(), SensorEventListener {
             .setOnDismissListener { hideSystemUi() }
             .show()
             .pairingButtons(context)
+    }
+
+    // ---------------------------------------------------------------- pairing with a PIN
+    private var pinDialog: AlertDialog? = null
+    private var nsd: android.net.nsd.NsdManager? = null
+    private var nsdListener: android.net.nsd.NsdManager.DiscoveryListener? = null
+
+    /**
+     * Pair with a PIN: the computers announcing DeskDeck on this network (Bonjour, `_deskdeck._tcp`) are listed; pick
+     * one, type the 6-digit PIN its DeskDeck page shows, check the code, pair. The record carries everything a QR link
+     * does apart from the one-time code, which the PIN replaces.
+     */
+    private fun showPinPairing() {
+        if (isFinishing || isDestroyed || pinDialog?.isShowing == true) return
+        val context = pairingContext()
+        val manager = getSystemService(Context.NSD_SERVICE) as android.net.nsd.NsdManager
+        val found = mutableListOf<android.net.nsd.NsdServiceInfo>()
+        val names = android.widget.ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, mutableListOf())
+        val status = TextView(context).apply {
+            text = context.getString(R.string.pin_looking)
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, pad / 2)
+            alpha = 0.75f
+        }
+        val list = android.widget.ListView(this).apply { adapter = names; addHeaderView(status, null, false) }
+        fun refresh() {
+            names.clear(); names.addAll(found.map { it.serviceName })
+            status.text = context.getString(if (found.isEmpty()) R.string.pin_looking else R.string.pin_pick)
+        }
+        val listener = object : android.net.nsd.NsdManager.DiscoveryListener {
+            override fun onServiceFound(info: android.net.nsd.NsdServiceInfo) = runOnUiThread {
+                if (found.none { it.serviceName == info.serviceName }) { found += info; refresh() }
+            }
+            override fun onServiceLost(info: android.net.nsd.NsdServiceInfo) = runOnUiThread {
+                found.removeAll { it.serviceName == info.serviceName }; refresh()
+            }
+            override fun onStartDiscoveryFailed(type: String, code: Int) = runOnUiThread { status.text = context.getString(R.string.pin_failed, code) }
+            override fun onStopDiscoveryFailed(type: String, code: Int) {}
+            override fun onDiscoveryStarted(type: String) {}
+            override fun onDiscoveryStopped(type: String) {}
+        }
+        stopPinDiscovery()
+        nsd = manager; nsdListener = listener
+        manager.discoverServices("_deskdeck._tcp.", android.net.nsd.NsdManager.PROTOCOL_DNS_SD, listener)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(context.getString(R.string.pin_title))
+            .setView(list)
+            .setNegativeButton(context.getString(R.string.pair_negative), null)
+            .setOnDismissListener { stopPinDiscovery(); pinDialog = null; hideSystemUi() }
+            .show()
+            .pairingButtons(context)
+        pinDialog = dialog
+        list.setOnItemClickListener { _, _, position, _ ->
+            val info = found.getOrNull(position - list.headerViewsCount) ?: return@setOnItemClickListener
+            dialog.dismiss()
+            resolveForPin(manager, info, context)
+        }
+    }
+
+    private fun stopPinDiscovery() {
+        val l = nsdListener ?: return
+        nsdListener = null
+        try { nsd?.stopServiceDiscovery(l) } catch (_: Exception) {}
+    }
+
+    /** Reads the computer's TXT record (resolve), then asks for the PIN. */
+    @Suppress("DEPRECATION") // resolveService: the replacement (registerServiceInfoCallback) needs Android 14
+    private fun resolveForPin(manager: android.net.nsd.NsdManager, info: android.net.nsd.NsdServiceInfo, context: Context) {
+        manager.resolveService(info, object : android.net.nsd.NsdManager.ResolveListener {
+            override fun onResolveFailed(service: android.net.nsd.NsdServiceInfo, code: Int) = runOnUiThread {
+                if (!isFinishing && !isDestroyed) Toast.makeText(context, context.getString(R.string.pin_failed, code), Toast.LENGTH_LONG).show()
+            }
+            override fun onServiceResolved(service: android.net.nsd.NsdServiceInfo) {
+                val txt = service.attributes.mapValues { (_, v) -> v?.toString(Charsets.UTF_8).orEmpty() }
+                runOnUiThread { askPin(txt, service.serviceName, context) }
+            }
+        })
+    }
+
+    private fun askPin(txt: Map<String, String>, name: String, context: Context) {
+        if (isFinishing || isDestroyed) return
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val input = android.widget.EditText(this).apply {
+            hint = context.getString(R.string.pin_enter_hint)
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+            textSize = 30f
+            letterSpacing = 0.2f
+            gravity = android.view.Gravity.CENTER
+            isSingleLine = true
+        }
+        val body = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+            addView(TextView(context).apply { text = context.getString(R.string.pin_enter_message); alpha = 0.75f })
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(context.getString(R.string.pin_enter_title, txt["pc"]?.ifBlank { null } ?: name))
+            .setView(body)
+            .setPositiveButton(context.getString(R.string.pin_continue), null) // checked below, so a typo keeps the dialog open
+            .setNegativeButton(context.getString(R.string.pair_negative), null)
+            .setOnDismissListener { hideSystemUi() }
+            .show()
+            .pairingButtons(context)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+            val pin = input.text.toString()
+            if (!AgentLink.PairLink.isPin(pin)) { input.error = context.getString(R.string.pin_bad); return@setOnClickListener }
+            val pairing = AgentLink.PairLink.fromDiscovery(txt, pin)
+            dialog.dismiss()
+            if (pairing == null) Toast.makeText(context, context.getString(R.string.pin_unusable), Toast.LENGTH_LONG).show()
+            else confirmPairing(pairing, context)
+        }
+        input.requestFocus()
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
     }
 
     /** Dialog buttons as written: the default all-caps follows the phone's language ("PAİR" on a Turkish phone). */
@@ -848,6 +971,7 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     override fun onDestroy() {
+        stopPinDiscovery()
         destroyed = true
         resumed = false
         PhoneMediaMonitor.onChange = null
@@ -1044,6 +1168,10 @@ class MainActivity : Activity(), SensorEventListener {
             val cleanDelta = if (delta.isFinite()) delta else 0f
             link.sendTrackpad(type, cleanDx, cleanDy, cleanDelta)
         }
+
+        /** The panel's "Pair" button: pair (another) computer with a PIN. */
+        @JavascriptInterface
+        fun pairPin(key: String) { if (ok(key)) runOnUiThread { showPinPairing() } }
 
         // The WebView receives the saved agent preference. Remember it for pairing dialogs before the next connection.
         @JavascriptInterface

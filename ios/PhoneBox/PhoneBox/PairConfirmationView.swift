@@ -32,7 +32,7 @@ struct PairConfirmationView: View {
                             .foregroundStyle(.secondary)
                         Text(link.checkCode)
                             .font(.system(size: 34, weight: .bold, design: .monospaced))
-                        Text("This must match the code shown next to the QR code on the computer. If it does not, cancel: the link did not come from your computer.")
+                        Text("This must match the check code on the computer's DeskDeck page. If it does not, cancel: this is not your computer.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

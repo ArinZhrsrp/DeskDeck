@@ -4,6 +4,7 @@
 (function () {
   'use strict';
   var PANEL_HEADERS = { 'X-PhoneBox-Panel': '1' };
+  var web = window.DeskDeckWeb || null;
   var $ = function (id) { return document.getElementById(id); };
   var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -12,8 +13,11 @@
   function api(path, method, timeoutMs) {
     var ctl = typeof AbortController === 'function' ? new AbortController() : null;
     var timer = setTimeout(function () { if (ctl) ctl.abort(); }, timeoutMs || 6000);
-    return fetch('/agent/api' + path, { method: method || 'GET', headers: PANEL_HEADERS, cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+    // in a phone's browser (web.js) the panel sends the phone key itself; inside the apps, the app adds it
+    if (web && !web.paired()) return Promise.reject(new Error('not paired'));
+    return fetch('/agent/api' + path, { method: method || 'GET', headers: web ? web.headers() : PANEL_HEADERS, cache: 'no-store', signal: ctl ? ctl.signal : undefined })
       .then(function (r) {
+        if (web && (r.status === 401 || r.status === 403)) web.refused();
         if (!r.ok) throw new Error(r.status === 503 ? 'offline' : 'HTTP ' + r.status);
         lastOk = Date.now(); failures = 0; showConn();
         return r.json();
@@ -24,8 +28,14 @@
   function showConn() {
     var c = $('conn'), t = $('connText');
     if (Date.now() - lastOk < 6000) { c.className = 'conn ok'; t.textContent = state && state.name ? state.name : 'Bersambung'; }
-    else if (failures > 2) { c.className = 'conn bad'; t.textContent = 'Tak bersambung dengan komputer'; }
+    else if (failures > 2) { c.className = 'conn bad'; t.textContent = canPair() ? 'Tak bersambung · tekan untuk pair' : 'Tak bersambung dengan komputer'; }
     else { c.className = 'conn'; t.textContent = 'Menyambung…'; }
+    if (canPair()) c.classList.add('tappable');
+  }
+  // Android: the connection pill opens pairing with a PIN (iOS has it in the app's ⋯ menu)
+  function canPair() { return !!(window.Android && window.Android.pairPin); }
+  if (canPair()) {
+    $('conn').addEventListener('click', function () { try { window.Android.pairPin(window.__phoneboxKey); } catch (_) {} });
   }
   var toastTimer;
   function toast(msg) { var t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 3500); }
@@ -87,7 +97,15 @@
     if (m.artKey !== artKey) {
       artKey = m.artKey;
       var art = $('art');
-      if (artKey) { art.style.backgroundImage = 'url("/agent/api/art?k=' + encodeURIComponent(artKey) + '")'; art.classList.add('has'); }
+      if (artKey && web) {
+        // an image cannot carry the phone key: fetch it with the key and show it from memory
+        var want = artKey;
+        fetch('/agent/api/art?k=' + encodeURIComponent(want), { headers: web.headers() })
+          .then(function (r) { if (!r.ok) throw new Error(); return r.blob(); })
+          .then(function (b) { if (artKey !== want) return; var old = art.dataset.blob; if (old) URL.revokeObjectURL(old); art.dataset.blob = URL.createObjectURL(b); art.style.backgroundImage = 'url("' + art.dataset.blob + '")'; art.classList.add('has'); })
+          .catch(function () { art.style.backgroundImage = ''; art.classList.remove('has'); });
+      }
+      else if (artKey) { art.style.backgroundImage = 'url("/agent/api/art?k=' + encodeURIComponent(artKey) + '")'; art.classList.add('has'); }
       else { art.style.backgroundImage = ''; art.classList.remove('has'); }
     }
     tickProgress();

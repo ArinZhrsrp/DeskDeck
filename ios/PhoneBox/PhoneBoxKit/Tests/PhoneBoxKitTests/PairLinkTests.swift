@@ -42,6 +42,31 @@ final class PairLinkTests: XCTestCase {
         XCTAssertEqual(link?.code, "ABCDEFGHIJKLMNOPQRST")
     }
 
+    // the same reference value as the agent's PairingTests.Proof_IsHmacOfThePinOverTheFingerprint
+    func testPinProofMatchesTheAgent() {
+        let fp = "a4a0c4f5e52df1451aecc8888a932e319f20a2aae3e132d9b2838b0d2f764bb3"
+        XCTAssertEqual(PairLink.proof(pin: "482913", fingerprint: fp), "f958c122bf8910ca23adcc9a13dfca333bd587d730bcf61d4cd7b7295ed0eb90")
+        XCTAssertEqual(PairLink.proof(pin: "482913", fingerprint: fp.uppercased()), PairLink.proof(pin: "482913", fingerprint: fp))
+    }
+
+    func testBuildsALinkFromABonjourRecordAndAPin() {
+        let txt = ["v": "1", "pc": "Shirins-MacBook-Pro-2", "fp": fingerprint.uppercased(), "port": "8776", "h": "192.168.112.233,100.109.166.44,fe80::1"]
+        let link = PairLink(discoveredTXT: txt, pin: "482913")
+        XCTAssertEqual(link?.computerName, "Shirins-MacBook-Pro-2")
+        XCTAssertEqual(link?.fingerprint, fingerprint)
+        XCTAssertEqual(link?.hosts, ["192.168.112.233", "100.109.166.44"])
+        XCTAssertEqual(link?.port, 8776)
+        XCTAssertEqual(link?.pin, "482913")
+    }
+
+    func testRefusesABadPinOrRecord() {
+        let txt = ["v": "1", "pc": "PC", "fp": fingerprint, "port": "8776", "h": "10.0.0.5"]
+        XCTAssertNil(PairLink(discoveredTXT: txt, pin: "12345"))
+        XCTAssertNil(PairLink(discoveredTXT: txt, pin: "12a456"))
+        XCTAssertNil(PairLink(discoveredTXT: txt.merging(["h": "8.8.8.8"]) { $1 }, pin: "123456"))
+        XCTAssertNil(PairLink(discoveredTXT: txt.merging(["fp": "nope"]) { $1 }, pin: "123456"))
+    }
+
     func testRefusesAnotherSchemeLink() {
         XCTAssertNil(PairLink(urlString: "otherapp://pair?v=1&pc=PC&fp=\(fingerprint)&port=8776&h=10.0.0.5&c=ABCDEFGHIJKLMNOPQRST"))
     }

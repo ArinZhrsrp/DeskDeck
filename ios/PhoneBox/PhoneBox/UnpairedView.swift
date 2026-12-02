@@ -7,6 +7,7 @@ struct UnpairedView: View {
     @State private var pendingLink: PairLink?
     @State private var showScanner = false
     @State private var showPaste = false
+    @State private var showPin = false
     @State private var pastedLink = ""
     /// Shown from the paired computers sheet to add one more computer, with a way back.
     private let addingAnother: Bool
@@ -59,6 +60,16 @@ struct UnpairedView: View {
             )
         }
         .sheet(isPresented: $showPaste) { pasteSheet }
+        .sheet(isPresented: $showPin) {
+            PinPairView(
+                onPick: { link in
+                    showPin = false
+                    pairing.errorMessage = nil
+                    pendingLink = link
+                },
+                onCancel: { showPin = false }
+            )
+        }
     }
 
     private var background: some View {
@@ -91,8 +102,8 @@ struct UnpairedView: View {
     private var steps: some View {
         VStack(alignment: .leading, spacing: 12) {
             step(1, "On the computer, start the DeskDeck agent and open its page: http://127.0.0.1:8775")
-            step(2, "Choose “Tunjuk QR untuk pair”. The page shows a QR code and a short check code.")
-            step(3, "Scan the QR code with this iPhone and confirm that the check code matches the one on the computer.")
+            step(2, "Choose “Pair dengan PIN”. The page shows a 6-digit PIN.")
+            step(3, "Tap Pair with PIN below, pick the computer and type the PIN. Check that the check code matches the one on the computer.")
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -128,13 +139,23 @@ struct UnpairedView: View {
     private var buttons: some View {
         VStack(spacing: 12) {
             Button {
+                showPin = true
+            } label: {
+                Label("Pair with PIN", systemImage: "number")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+
+            Button {
                 showScanner = true
             } label: {
                 Label("Scan the pairing QR code", systemImage: "qrcode.viewfinder")
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 4)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.bordered)
             .controlSize(.large)
 
             Button {
@@ -211,7 +232,7 @@ struct UnpairedView: View {
     private func accept(_ value: String) {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let link = PairLink(urlString: trimmed) else {
-            pairing.errorMessage = "That is not a DeskDeck pairing link. Scan the QR code shown by the computer, or paste the whole link (it starts with phonebox://pair or https://ersinkoc.github.io/phonebox/pair/)."
+            pairing.errorMessage = "That is not a DeskDeck pairing link. Scan the QR code shown by the computer, or paste the whole link (it starts with deskdeck://pair)."
             return
         }
         pairing.errorMessage = nil

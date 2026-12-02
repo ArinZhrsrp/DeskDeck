@@ -43,6 +43,7 @@ button:disabled { opacity: .45; }
 .conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex-shrink: 0; }
 .conn.ok i { background: var(--accent); }
 .conn.bad i { background: var(--bad); }
+.conn.tappable { cursor: pointer; }
 .dots { display: flex; gap: 6px; }
 .dots button { padding: 4px 12px; font-size: 13px; color: var(--muted); }
 .dots button[aria-current="page"] { color: var(--bg); background: var(--fg); border-color: var(--fg); font-weight: 600; }
@@ -124,3 +125,22 @@ button:disabled { opacity: .45; }
   .win-acts { justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) { .m-bar i { transition: none; } .pager { scroll-behavior: auto; } }
+
+/* ---------------------------------------------------------------- pairing in a phone's browser (web.js) */
+.webpair { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 20px;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  background: rgba(14, 14, 34, .55); overflow-y: auto; }
+.webpair-card { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 12px; padding: 22px; border-radius: 22px;
+  background: var(--glass, rgba(40, 42, 80, .72)); border: 1px solid rgba(255, 255, 255, .18); color: #fff;
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
+.webpair-card h1 { margin: 0; font-size: 26px; letter-spacing: -.01em; }
+.webpair-card p { margin: 0; color: rgba(255, 255, 255, .78); font-size: 15px; line-height: 1.45; }
+.webpair-who { font-weight: 600; color: #fff !important; }
+.webpair-note, .webpair-status { color: #ffd2a1 !important; }
+.webpair-tip { font-size: 14px; line-height: 1.45; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, .12); }
+.webpair-form { display: flex; gap: 10px; }
+.webpair-form input { flex: 1; min-width: 0; font: 700 28px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .25em; text-align: center;
+  padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .3); background: rgba(0, 0, 0, .25); color: #fff; }
+.webpair-form button { font: 600 17px/1 -apple-system, system-ui, sans-serif; padding: 0 22px; border-radius: 14px; border: 0; background: #ff9f3d; color: #241300; }
+.webpair-form button:disabled { opacity: .45; }
+.webpair-check { font-size: 13px !important; }

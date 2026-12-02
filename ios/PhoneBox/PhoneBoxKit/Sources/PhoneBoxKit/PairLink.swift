@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 /// A pairing link from the desktop agent's QR code, parsed with the same rules as the Android app
 /// (android/app/src/main/java/net/oxog/phonebox/deskpanel/AgentLink.kt, `PairLink`).
@@ -17,9 +18,11 @@ public struct PairLink: Equatable, Identifiable, Sendable {
     public let port: Int
     public let hosts: [String]
     public let code: String
+    /// Set for PIN pairing: the 6-digit PIN typed on the phone, sent as `proof` (see `proof(pin:fingerprint:)`), not as is.
+    public let pin: String?
 
     /// Stable identity for SwiftUI sheets; a pairing link is unique per certificate and code.
-    public var id: String { "\(fingerprint):\(code)" }
+    public var id: String { "\(fingerprint):\(pin ?? code)" }
 
     /// The short check code shown next to the QR code on the computer: the first 8 hex characters of the
     /// fingerprint, upper-case and split in two groups ("A1B2 C3D4"). Same formatting as the Android app.
@@ -29,6 +32,36 @@ public struct PairLink: Equatable, Identifiable, Sendable {
         let prefix = String(fingerprint.prefix(8)).uppercased()
         guard prefix.count == 8 else { return prefix }
         return "\(prefix.prefix(4)) \(prefix.suffix(4))"
+    }
+
+    /// A computer found through Bonjour (`_deskdeck._tcp`; its TXT record: v, pc, fp, port, h) paired with a PIN.
+    /// Nil when the record or the PIN is not usable, with the same rules as a pairing link.
+    public init?(discoveredTXT txt: [String: String], pin: String) {
+        guard txt["v"] == "1",
+              let fingerprintRaw = txt["fp"], Self.isFingerprint(fingerprintRaw),
+              let portRaw = txt["port"], let port = Int(portRaw), (1...65535).contains(port),
+              Self.isPin(pin) else { return nil }
+        let hosts = (txt["h"] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { Self.isLocalAddress($0) }
+        guard !hosts.isEmpty else { return nil }
+        let cleanedName = Self.cleanName(txt["pc"] ?? "")
+        self.computerName = cleanedName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "your computer" : cleanedName
+        self.fingerprint = fingerprintRaw.lowercased()
+        self.port = port
+        self.hosts = Array(hosts.prefix(8))
+        self.code = ""
+        self.pin = pin
+    }
+
+    /// Exactly six digits.
+    public static func isPin(_ value: String) -> Bool {
+        value.count == 6 && value.unicodeScalars.allSatisfy { $0.value >= 48 && $0.value <= 57 }
+    }
+
+    /// What the phone sends for a PIN: HMAC-SHA256 keyed with the PIN over the pinned fingerprint (lower-case hex),
+    /// as lower-case hex. The PIN itself never leaves the phone, so a look-alike computer cannot replay it.
+    public static func proof(pin: String, fingerprint: String) -> String {
+        let mac = HMAC<SHA256>.authenticationCode(for: Data(fingerprint.lowercased().utf8), using: SymmetricKey(data: Data(pin.utf8)))
+        return mac.map { String(format: "%02x", $0) }.joined()
     }
 
     public init?(urlString: String) {
@@ -72,6 +105,7 @@ public struct PairLink: Equatable, Identifiable, Sendable {
         self.port = port
         self.hosts = Array(hosts.prefix(8))
         self.code = code
+        self.pin = nil
     }
 
     /// The real addresses the agent offers: private network (10/8, 172.16/12, 192.168/16) and Tailscale
