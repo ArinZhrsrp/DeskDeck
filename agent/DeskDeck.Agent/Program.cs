@@ -158,6 +158,8 @@ object WebInfo()
     return new
     {
         secure, urls, qr = first is null ? null : PairingCodes.Svg(first),
+        // for a phone without Tailscale: the Wi-Fi address (the browser warns about the certificate once)
+        wifiQr = urls.Length > 0 ? PairingCodes.Svg(urls[0]) : null,
         tailscale = new { state = ts.State.ToString().ToLowerInvariant(), name = ts.Name, expires = ts.Expires?.ToUnixTimeMilliseconds() },
     };
 }

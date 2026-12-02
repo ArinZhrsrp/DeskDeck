@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DeskDeck</title>
+<!-- the DeskDeck icon (design/icon), inline: the page is one file served by the agent -->
+<link rel="icon" type="image/png" sizes="64x64" href="data:image/png;base64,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">
 <style>
   :root { --bg: #f4f5f7; --card: #ffffff; --sunk: #f0f2f5; --fg: #15191e; --muted: #5d6773; --line: #dde1e6; --accent: #1f6feb; --accent-fg: #ffffff; --accent-soft: #e7f0fe; --ok: #1a7f37; --ok-soft: #e6f4ea; --warn: #b42318; color-scheme: light; }
   @media (prefers-color-scheme: dark) { :root { --bg: #0e1116; --card: #161b22; --sunk: #0f1318; --fg: #e6edf3; --muted: #8b96a3; --line: #2b323b; --accent: #4f8ff7; --accent-fg: #06142e; --accent-soft: #152338; --ok: #3fb950; --ok-soft: #12261a; --warn: #ff7b72; color-scheme: dark; } }
@@ -81,6 +83,7 @@
   .ts-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
   .ts-actions a { font-weight: 600; color: var(--accent); text-decoration: none; padding: 9px 4px; }
   .ts-actions a:hover { text-decoration: underline; }
+  #webSeg { align-self: flex-start; }
 
   @media (max-width: 560px) {
     .pair { grid-template-columns: 1fr; }
@@ -162,6 +165,10 @@
           <button id="tsRetry">Semak semula</button>
         </div>
       </div>
+    </div>
+    <div class="seg" role="tablist" aria-label="Telefon ada Tailscale?" id="webSeg" hidden>
+      <button role="tab" id="webTabWifi" aria-selected="true">Wi-Fi sahaja</button>
+      <button role="tab" id="webTabTs" aria-selected="false">Telefon ada Tailscale</button>
     </div>
     <div class="pair">
       <div id="webQr"></div>
@@ -328,18 +335,31 @@ function showWeb(w) {
     $('tsTitle').textContent = 'Nak buang amaran sijil?';
     $('tsText').textContent = 'Pasang Tailscale di komputer ni dan di telefon, dan hidupkan HTTPS di Tailscale admin › DNS. DeskDeck akan guna sijil sebenar dengan sendiri.';
   }
-  $('stepTs').hidden = !secure; $('stepWarn').hidden = secure;
-  const first = w.secure || w.urls[0];
-  if (!first) { $('webUrl').textContent = 'Tiada Wi-Fi'; $('webQr').replaceChildren(); return; }
-  $('webUrl').textContent = first;
-  const others = w.urls.filter((u) => u !== first);
-  $('webOther').textContent = !others.length ? '' : secure
-    ? 'Tanpa Tailscale di telefon: ' + others.join(', ') + ' (browser beri amaran sijil).'
-    : 'Alamat lain (contoh Tailscale): ' + others.join(', ');
+  web = w;
+  // with a secure address there are two QR codes: the Wi-Fi address first (works on any phone on this Wi-Fi), and
+  // Tailscale (no certificate warning, but the phone needs Tailscale)
+  $('webSeg').hidden = !secure || !w.wifiQr;
+  renderWeb();
+}
+let web = null, webMode = 'wifi';
+function renderWeb() {
+  const w = web; if (!w) return;
+  const useTs = !!w.secure && webMode === 'ts';
+  $('webTabTs').setAttribute('aria-selected', useTs); $('webTabWifi').setAttribute('aria-selected', !useTs);
+  $('stepTs').hidden = !useTs; $('stepWarn').hidden = useTs;
+  const url = useTs ? w.secure : w.urls[0], qr = useTs ? w.qr : (w.wifiQr || w.qr);
+  if (!url || !qr) { $('webUrl').textContent = 'Tiada Wi-Fi'; $('webQr').replaceChildren(); $('webOther').textContent = ''; return; }
+  $('webUrl').textContent = url;
+  const others = w.urls.filter((u) => u !== url);
+  $('webOther').textContent = useTs ? '' : w.secure
+    ? 'Telefon mesti dalam Wi-Fi yang sama dengan komputer ni.' + (others.length ? ' Alamat lain: ' + others.join(', ') : '')
+    : (others.length ? 'Alamat lain (contoh Tailscale): ' + others.join(', ') : '');
   const img = new Image(); img.alt = 'QR code alamat DeskDeck untuk telefon';
-  img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(w.qr)));
+  img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(qr)));
   $('webQr').replaceChildren(img);
 }
+$('webTabTs').onclick = () => { webMode = 'ts'; renderWeb(); };
+$('webTabWifi').onclick = () => { webMode = 'wifi'; renderWeb(); };
 api('/api/pair/web').then(showWeb).catch(() => {});
 $('tsRetry').onclick = async () => {
   $('tsRetry').disabled = true; $('tsRetry').textContent = 'Menyemak…';
