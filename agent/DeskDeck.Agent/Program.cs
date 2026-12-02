@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Security;
 using System.Text.Json;
 using DeskDeck.Agent;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
@@ -13,6 +14,8 @@ var cfg = Config.Load();
 var cert = Lan.Certificate();
 var fingerprint = Lan.Fingerprint(cert);
 var codes = new PairingCodes();
+var selfSigned = SslStreamCertificateContext.Create(cert, additionalCertificates: null);
+var tailscale = new TailscaleCert();
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
 builder.Logging.SetMinimumLevel(LogLevel.Warning).AddFilter("DeskDeck", LogLevel.Information);
@@ -21,8 +24,17 @@ builder.WebHost.ConfigureKestrel(k =>
     k.AddServerHeader = false;
     k.Limits.MaxRequestBodySize = 64 * 1024;
     k.Listen(IPAddress.Loopback, cfg.LocalPort);
-    k.Listen(IPAddress.Any, cfg.LanPort, o => o.UseHttps(new HttpsConnectionAdapterOptions { ServerCertificate = cert }));
+    // a browser that asks for this computer's Tailscale name gets the real Tailscale certificate; everything else (the
+    // phone apps connect by address) gets the pinned self-signed one
+    k.Listen(IPAddress.Any, cfg.LanPort, o => o.UseHttps(new TlsHandshakeCallbackOptions
+    {
+        OnConnection = c => ValueTask.FromResult(new SslServerAuthenticationOptions
+        {
+            ServerCertificateContext = tailscale.For(c.ClientHelloInfo.ServerName) ?? selfSigned,
+        }),
+    }));
 });
+builder.Services.AddHostedService(_ => tailscale);
 builder.Services.AddSingleton<SystemStats>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SystemStats>());
 // the computer on the network for PIN pairing (Bonjour)
@@ -31,6 +43,7 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamin
 
 var app = builder.Build();
 var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DeskDeck");
+tailscale.Log = log;
 var stats = app.Services.GetRequiredService<SystemStats>();
 var media = Media.Create();
 var windows = WindowMover.Create();
@@ -135,11 +148,22 @@ app.MapPost("/api/pair/pin", () =>
 // what a phone's browser shows before it pairs: which computer, and the certificate the proof is made over
 app.MapGet("/api/pair/hello", () => Results.Json(new { pc = Environment.MachineName, fingerprint, check = PairingCodes.Check(fingerprint) }));
 // the address a phone opens in its browser, and its QR code (settings page)
-app.MapGet("/api/pair/web", () =>
+// the Tailscale name comes first when its certificate is ready: the browser trusts it, with no warning
+object WebInfo()
 {
+    var ts = tailscale.Now;
+    var secure = ts.State == TailscaleCert.State.Ready ? $"https://{ts.Name}:{cfg.LanPort}/" : null;
     var urls = Lan.Addresses().Select(h => $"https://{h}:{cfg.LanPort}/").ToArray();
-    return Results.Json(new { urls, qr = urls.Length > 0 ? PairingCodes.Svg(urls[0]) : null });
-});
+    var first = secure ?? urls.FirstOrDefault();
+    return new
+    {
+        secure, urls, qr = first is null ? null : PairingCodes.Svg(first),
+        tailscale = new { state = ts.State.ToString().ToLowerInvariant(), name = ts.Name, expires = ts.Expires?.ToUnixTimeMilliseconds() },
+    };
+}
+app.MapGet("/api/pair/web", () => Results.Json(WebInfo()));
+// "Semak semula" on the settings page, after switching HTTPS on in the Tailscale admin console
+app.MapPost("/api/pair/tailscale", async () => { await tailscale.RefreshAsync(); return Results.Json(WebInfo()); });
 app.MapGet("/api/pair/status", () => Results.Json(new { claims = codes.Claims, check = PairingCodes.Check(fingerprint), hosts = Lan.Addresses(), port = cfg.LanPort }));
 app.MapPost("/api/pair/forget", () =>
 {

@@ -65,6 +65,18 @@ The agent also serves the panel itself at `https://<computer>:8776/app/`, so a p
 
 The browser keeps the phone key in its storage and sends it with every request. Over Wi-Fi the agent serves only the panel files, the pairing hello and the PIN claim without a key; everything else needs it, and requests from other sites are refused.
 
+#### A secure address with Tailscale (no certificate warning)
+
+Clicking past the warning means the browser accepts any certificate, so someone on the same Wi-Fi could pose as the computer while a phone pairs. With [Tailscale](https://tailscale.com) the browser gets a real certificate instead:
+
+1. Install Tailscale on the computer and on the phone, signed in to the same account.
+2. In the Tailscale admin console, **DNS › HTTPS Certificates › Enable HTTPS** (once for the whole tailnet). This publishes the computer's `*.ts.net` name in the public Certificate Transparency logs.
+3. On the settings page, press **Semak semula** (DeskDeck also checks every 2 minutes). The card then shows `https://<name>.<tailnet>.ts.net:8776/` and its QR code first.
+
+The agent asks `tailscale cert` for the Let's Encrypt certificate and renews it 30 days before it ends. Only a connection that asks for the `ts.net` name gets it; the phone apps connect by address and keep the pinned self-signed certificate, so existing pairings keep working. On a Mac the agent runs the Tailscale app's own binary as its command line (with `TAILSCALE_BE_CLI=1`, since it is not started from a shell).
+
+A Home Screen icon added from the `ts.net` address is a separate web app from one added from the Wi-Fi address: pair it again with a PIN.
+
 Settings, the certificate and the phone key live in `~/Library/Application Support/DeskDeck` (macOS) or `%APPDATA%\DeskDeck` (Windows). **Lupakan semua telefon** on the settings page makes every phone pair again.
 
 ### Preview the panel in a browser

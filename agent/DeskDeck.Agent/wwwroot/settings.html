@@ -5,33 +5,92 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DeskDeck</title>
 <style>
-  :root { --bg: #f4f5f7; --card: #ffffff; --fg: #15191e; --muted: #5d6773; --line: #dde1e6; --accent: #1f6feb; --accent-fg: #ffffff; --ok: #1a7f37; --warn: #b42318; color-scheme: light; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #0e1116; --card: #161b22; --fg: #e6edf3; --muted: #8b96a3; --line: #2b323b; --accent: #4f8ff7; --accent-fg: #06142e; --ok: #3fb950; --warn: #ff7b72; color-scheme: dark; } }
+  :root { --bg: #f4f5f7; --card: #ffffff; --sunk: #f0f2f5; --fg: #15191e; --muted: #5d6773; --line: #dde1e6; --accent: #1f6feb; --accent-fg: #ffffff; --accent-soft: #e7f0fe; --ok: #1a7f37; --ok-soft: #e6f4ea; --warn: #b42318; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0e1116; --card: #161b22; --sunk: #0f1318; --fg: #e6edf3; --muted: #8b96a3; --line: #2b323b; --accent: #4f8ff7; --accent-fg: #06142e; --accent-soft: #152338; --ok: #3fb950; --ok-soft: #12261a; --warn: #ff7b72; color-scheme: dark; } }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; }
   main { max-width: 720px; margin: 0 auto; padding: 32px 20px 60px; display: flex; flex-direction: column; gap: 18px; }
   h1 { margin: 0; font-size: 28px; letter-spacing: -.01em; }
-  h2 { margin: 0 0 6px; font-size: 18px; }
+  h2 { margin: 0 0 4px; font-size: 18px; }
   p { margin: 0; color: var(--muted); }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
   button { font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; align-self: flex-start; }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+  button.ghost { border-color: transparent; background: transparent; color: var(--muted); padding: 7px 12px; }
+  button.ghost:hover { color: var(--fg); background: var(--sunk); }
   button.danger { color: var(--warn); }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .pair { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: start; }
-  #qrBox img, #webQr img { display: block; width: 220px; height: 220px; border-radius: 10px; background: #fff; }
   .code { font: 700 26px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .06em; color: var(--fg); }
-  .link { font: 12px/1.4 ui-monospace, Menlo, monospace; word-break: break-all; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; color: var(--muted); }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .link { font: 12px/1.4 ui-monospace, Menlo, monospace; word-break: break-all; background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 8px; color: var(--muted); }
   .status { font-weight: 600; }
   .status.ok { color: var(--ok); }
   ol { margin: 0; padding-left: 20px; color: var(--muted); }
-  .pinbox { display: flex; flex-direction: column; gap: 10px; }
-  .pin { font: 700 56px/1.1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .18em; font-variant-numeric: tabular-nums; color: var(--fg); }
+  ol li + li { margin-top: 4px; }
   .switch { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }
   .switch input { width: 20px; height: 20px; accent-color: var(--accent); }
   dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; }
   dt { color: var(--muted); } dd { margin: 0; font-variant-numeric: tabular-nums; }
-  @media (max-width: 560px) { .pair { grid-template-columns: 1fr; } }
+  .pair { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: start; }
+  #webQr img { display: block; width: 220px; height: 220px; border-radius: 10px; background: #fff; }
+
+  /* ---------------------------------------------------------------- pairing */
+  .cardhead { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .cardhead button { align-self: center; flex: none; }
+  .stage { border: 1px solid var(--line); border-radius: 12px; background: var(--sunk); overflow: hidden; }
+  .stagebar { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 0; }
+  .seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 6px 16px; border-radius: 7px; font-size: 14px; }
+  .seg button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+  .view { padding: 22px 24px 18px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }
+  .digits { display: flex; gap: 8px; align-items: center; }
+  .digits span { width: 58px; height: 74px; display: grid; place-items: center; border-radius: 12px; background: var(--card); border: 1px solid var(--line);
+    font: 700 40px/1 ui-monospace, "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums; color: var(--fg); box-shadow: 0 1px 0 rgba(0,0,0,.04); }
+  .digits span:nth-child(3) { margin-right: 14px; }
+  .digits.dim span { color: var(--line); }
+  .qr { padding: 12px; border-radius: 14px; background: #fff; border: 1px solid var(--line); }
+  .qr img { display: block; width: 200px; height: 200px; }
+  .steps { text-align: left; max-width: 440px; }
+  .qrlink { display: flex; gap: 8px; align-items: center; width: 100%; max-width: 440px; }
+  .qrlink .link { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qrlink button { align-self: center; flex: none; }
+  .done { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 8px 0; }
+  .done .tick { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--ok-soft); color: var(--ok); font-size: 32px; font-weight: 700; }
+  .done b { font-size: 17px; }
+  .stagefoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--card); }
+  .chk { color: var(--muted); font-size: 14px; }
+  .chk b { color: var(--fg); font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 15px; letter-spacing: .05em; margin-left: 6px; }
+  .live { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .live.ok { color: var(--ok); } .live.ok i { background: var(--ok); }
+  .live.off i { background: var(--muted); }
+  .live .mono { font-variant-numeric: tabular-nums; }
+  .live button { padding: 5px 12px; font-size: 13px; }
+  .bar { height: 3px; background: var(--line); }
+  .bar i { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: left; transition: transform 1s linear; }
+  @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+
+  /* ---------------------------------------------------------------- Tailscale (secure browser address) */
+  .ts { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--sunk); }
+  .ts.ok { background: var(--ok-soft); border-color: transparent; }
+  .ts.todo { background: var(--accent-soft); border-color: transparent; }
+  .ts-icon { font-size: 20px; line-height: 1.4; }
+  .ts-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .ts.ok .ts-body b { color: var(--ok); }
+  .ts-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+  .ts-actions a { font-weight: 600; color: var(--accent); text-decoration: none; padding: 9px 4px; }
+  .ts-actions a:hover { text-decoration: underline; }
+
+  @media (max-width: 560px) {
+    .pair { grid-template-columns: 1fr; }
+    .cardhead { flex-direction: column; align-items: flex-start; }
+    .cardhead button { align-self: flex-start; }
+    .digits { gap: 5px; }
+    .digits span { width: 42px; height: 56px; font-size: 30px; border-radius: 10px; }
+    .digits span:nth-child(3) { margin-right: 8px; }
+    .view { padding: 18px 14px 14px; }
+  }
 </style>
 </head>
 <body>
@@ -42,53 +101,75 @@
   </div>
 
   <section class="card" aria-labelledby="pairTitle">
-    <div>
-      <h2 id="pairTitle">Pair telefon</h2>
-      <p>Telefon dan komputer mesti dalam Wi-Fi yang sama (atau Tailscale).</p>
-    </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button class="primary" id="startPin">Pair dengan PIN</button>
-      <button id="start">Tunjuk QR untuk pair</button>
-    </div>
-    <div class="pinbox" id="pinBox" hidden>
-      <ol>
-        <li>Buka app DeskDeck di telefon dan pilih <b>Pair with PIN</b>.</li>
-        <li>Pilih komputer ni (<b id="pinPc">—</b>) dan taip PIN ni:</li>
-      </ol>
-      <div class="pin" id="pin" aria-live="polite">— — —</div>
-      <p>Kod semakan di telefon mesti sama: <b class="code" style="font-size:18px" id="pinCheck">—</b></p>
-      <div class="status" id="pinStatus" role="status">Menunggu telefon… (PIN tamat dalam <span id="pinLeft">2:00</span>)</div>
-      <button id="pinCancel">Tutup</button>
-    </div>
-    <div class="pair" id="pairBox" hidden>
-      <div id="qrBox"></div>
-      <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
-        <ol>
-          <li>Buka kamera telefon dan scan QR ni (atau dalam app DeskDeck: <b>Paste a pairing link</b>).</li>
-          <li>Pastikan kod di telefon sama dengan kod ni:</li>
-        </ol>
-        <div class="code" id="check">—</div>
-        <div class="status" id="status" role="status">Menunggu telefon… (QR tamat dalam <span id="left">5:00</span>)</div>
-        <div class="link" id="link"></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button id="copy">Salin pautan</button>
-          <button id="cancel">Tutup</button>
-        </div>
+    <div class="cardhead">
+      <div>
+        <h2 id="pairTitle">Pair telefon</h2>
+        <p>Telefon dan komputer mesti dalam Wi-Fi yang sama (atau Tailscale).</p>
       </div>
+      <button class="primary" id="pairOpen">Pair dengan PIN</button>
+    </div>
+
+    <div class="stage" id="stage" hidden>
+      <div class="stagebar">
+        <div class="seg" role="tablist" aria-label="Cara pair">
+          <button role="tab" id="tabPin" aria-selected="true">PIN</button>
+          <button role="tab" id="tabQr" aria-selected="false">Tunjuk QR</button>
+        </div>
+        <button class="ghost" id="pairClose">Tutup</button>
+      </div>
+
+      <div class="view" id="pinView">
+        <div class="digits dim" id="pin" role="img" aria-label="PIN"><span>·</span><span>·</span><span>·</span><span>·</span><span>·</span><span>·</span></div>
+        <ol class="steps">
+          <li>Di telefon, buka DeskDeck (app, atau ikon di Home Screen) dan pilih <b>Pair dengan PIN</b>.</li>
+          <li>Pilih <b id="pinPc">komputer ni</b> dan taip PIN di atas.</li>
+        </ol>
+      </div>
+
+      <div class="view" id="qrView" hidden>
+        <div class="qr" id="qrBox"></div>
+        <ol class="steps">
+          <li>Scan QR ni dengan kamera telefon. Ia buka app DeskDeck dan pair terus.</li>
+          <li>Kamera tak boleh? Salin pautan ni dan tampal dalam app: <b>Paste a pairing link</b>.</li>
+        </ol>
+        <div class="qrlink"><div class="link" id="link"></div><button id="copy">Salin</button></div>
+      </div>
+
+      <div class="view" id="doneView" hidden>
+        <div class="done"><div class="tick" aria-hidden="true">✓</div><b>Telefon dah pair</b><p>Kau boleh tutup ni. Telefon dah boleh guna DeskDeck.</p></div>
+      </div>
+
+      <div class="stagefoot">
+        <div class="chk">Kod semakan di telefon mesti sama<b id="check">—</b></div>
+        <div class="live" id="live" role="status"><i></i><span id="liveText">Menunggu telefon…</span></div>
+      </div>
+      <div class="bar"><i id="barFill"></i></div>
     </div>
   </section>
 
   <section class="card" aria-labelledby="webTitle">
     <div>
       <h2 id="webTitle">Guna telefon tanpa app</h2>
-      <p>iPhone atau Android mana-mana, dalam Wi-Fi yang sama. Tak perlu pasang apa-apa.</p>
+      <p>iPhone atau Android mana-mana, dalam browser. Tak perlu pasang app DeskDeck.</p>
+    </div>
+    <div class="ts" id="tsBox" hidden>
+      <div class="ts-icon" aria-hidden="true" id="tsIcon">🔒</div>
+      <div class="ts-body">
+        <b id="tsTitle">—</b>
+        <p id="tsText"></p>
+        <div class="ts-actions" id="tsActions" hidden>
+          <a href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener" id="tsAdmin">Buka Tailscale › DNS</a>
+          <button id="tsRetry">Semak semula</button>
+        </div>
+      </div>
     </div>
     <div class="pair">
       <div id="webQr"></div>
       <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
-        <ol>
+        <ol id="webSteps">
+          <li id="stepTs" hidden>Telefon mesti ada app <b>Tailscale</b> dan disambungkan (akaun yang sama dengan komputer ni).</li>
           <li>Scan QR ni dengan kamera telefon, atau taip alamat ni dalam Safari/Chrome: <b class="code" style="font-size:17px;word-break:break-all" id="webUrl">—</b></li>
-          <li>Kali pertama, browser beri amaran sijil ("not private"). Tekan <b>Show Details › visit this website</b> (iPhone) atau <b>Advanced › Proceed</b> (Android). Ini sijil komputer kau sendiri; kod semakan nanti mesti <b id="webCheck">—</b>.</li>
+          <li id="stepWarn">Kali pertama, browser beri amaran sijil ("not private"). Tekan <b>Show Details › visit this website</b> (iPhone) atau <b>Advanced › Proceed</b> (Android). Ini sijil komputer kau sendiri; kod semakan nanti mesti <b id="webCheck">—</b>.</li>
           <li>iPhone: tekan <b>Share › Add to Home Screen</b>, kemudian buka DeskDeck dari Home Screen. Android: menu ⋮ › <b>Add to Home screen</b>.</li>
           <li>Tekan <b>Pair dengan PIN</b> di atas dan taip PIN tu dalam telefon.</li>
         </ol>
@@ -124,52 +205,83 @@
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-let timer = null, expiresAt = 0, startClaims = 0;
 async function api(path, method = 'GET') { const r = await fetch(path, { method }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json().catch(() => ({})); }
 async function loadStatus() {
   try { const s = await api('/api/pair/status'); $('hosts').textContent = s.hosts.join(', ') || 'Tiada Wi-Fi'; $('port').textContent = s.port; $('checkNow').textContent = s.check; return s; } catch (_) { return null; }
 }
-function stop() { clearInterval(timer); timer = null; }
-$('start').onclick = async () => {
-  const r = await api('/api/pair/start', 'POST');
-  startClaims = r.claims; expiresAt = r.expiresAt;
-  const img = new Image(); img.alt = 'QR code untuk pair telefon';
-  img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(r.qr)));
-  $('qrBox').replaceChildren(img);
-  $('check').textContent = r.check; $('link').textContent = r.link; $('pc').textContent = r.pc;
-  $('status').className = 'status'; $('status').innerHTML = 'Menunggu telefon… (QR tamat dalam <span id="left">5:00</span>)';
-  $('pairBox').hidden = false; $('pinBox').hidden = true; clearInterval(pinTimer);
-  stop();
-  timer = setInterval(async () => {
-    const left = Math.max(0, expiresAt - Date.now());
-    const el = $('left'); if (el) el.textContent = Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0');
-    const s = await loadStatus();
-    if (s && s.claims > startClaims) { stop(); $('status').className = 'status ok'; $('status').textContent = 'Telefon dah pair. Kau boleh tutup ni.'; }
-    else if (left === 0) { stop(); $('status').textContent = 'QR dah tamat. Tekan "Tunjuk QR untuk pair" sekali lagi.'; $('start').hidden = false; }
-  }, 1000);
-};
-// PIN pairing: the phone finds this computer on the Wi-Fi by itself; the user types the PIN shown here
-let pinTimer = null;
-$('startPin').onclick = async () => {
-  const r = await api('/api/pair/pin', 'POST');
-  const claimsAtStart = r.claims;
-  $('pin').textContent = r.pin.slice(0, 3) + ' ' + r.pin.slice(3);
-  $('pinCheck').textContent = r.check; $('pinPc').textContent = r.pc;
-  $('pinStatus').className = 'status'; $('pinStatus').innerHTML = 'Menunggu telefon… (PIN tamat dalam <span id="pinLeft">2:00</span>)';
-  $('pinBox').hidden = false; $('pairBox').hidden = true; stop();
-  clearInterval(pinTimer);
-  pinTimer = setInterval(async () => {
-    const left = Math.max(0, r.expiresAt - Date.now());
-    const el = $('pinLeft'); if (el) el.textContent = Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0');
-    const s = await loadStatus();
-    if (s && s.claims > claimsAtStart) { clearInterval(pinTimer); $('pinStatus').className = 'status ok'; $('pinStatus').textContent = 'Telefon dah pair. Kau boleh tutup ni.'; $('pin').textContent = '✓'; }
-    else if (left === 0) { clearInterval(pinTimer); $('pinStatus').textContent = 'PIN dah tamat. Tekan "Pair dengan PIN" untuk PIN baru.'; $('pin').textContent = '— — —'; }
-  }, 1000);
-};
-$('pinCancel').onclick = async () => { clearInterval(pinTimer); await api('/api/pair/cancel', 'POST').catch(() => {}); $('pinBox').hidden = true; };
+const mmss = (ms) => Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
 
-$('cancel').onclick = async () => { stop(); await api('/api/pair/cancel', 'POST').catch(() => {}); $('pairBox').hidden = true; $('start').hidden = false; };
-$('copy').onclick = () => { navigator.clipboard.writeText($('link').textContent).then(() => { $('copy').textContent = 'Disalin'; setTimeout(() => { $('copy').textContent = 'Salin pautan'; }, 1500); }); };
+// ---------------------------------------------------------------- pairing: PIN first, QR as the other tab
+// One pairing at a time: switching tabs cancels the one showing (the agent's cancel drops both) and starts the other.
+let mode = 'pin', ticker = null, session = null;
+
+function setLive(kind, text, renew) {
+  $('live').className = 'live' + (kind ? ' ' + kind : '');
+  const t = $('liveText'); t.textContent = text;
+  if (renew) { const b = document.createElement('button'); b.textContent = renew; b.onclick = () => start(mode); t.append(' ', b); }
+}
+function showView(v) { for (const id of ['pinView', 'qrView', 'doneView']) $(id).hidden = id !== v; }
+function setTabs() { $('tabPin').setAttribute('aria-selected', mode === 'pin'); $('tabQr').setAttribute('aria-selected', mode === 'qr'); }
+function setPin(pin) {
+  const box = $('pin'); box.classList.toggle('dim', !pin);
+  box.replaceChildren(...[...(pin || '······')].map((c) => { const s = document.createElement('span'); s.textContent = c; return s; }));
+  box.setAttribute('aria-label', pin ? 'PIN ' + pin.split('').join(' ') : 'PIN');
+}
+function bar(frac) { $('barFill').style.transform = 'scaleX(' + Math.max(0, Math.min(1, frac)) + ')'; }
+
+async function start(m) {
+  mode = m; setTabs(); clearInterval(ticker); ticker = null;
+  $('stage').hidden = false; $('pairOpen').hidden = true;
+  showView(m === 'pin' ? 'pinView' : 'qrView');
+  if (m === 'pin') setPin(null); else $('qrBox').replaceChildren();
+  setLive('', 'Menyediakan…'); bar(1);
+  try {
+    await api('/api/pair/cancel', 'POST').catch(() => {});
+    const r = await api(m === 'pin' ? '/api/pair/pin' : '/api/pair/start', 'POST');
+    if (mode !== m) return; // switched again while waiting
+    session = { claims: r.claims, expiresAt: r.expiresAt, total: Math.max(1, r.expiresAt - Date.now()) };
+    $('check').textContent = r.check; $('pc').textContent = r.pc; $('pinPc').textContent = r.pc;
+    if (m === 'pin') setPin(r.pin);
+    else {
+      const img = new Image(); img.alt = 'QR code untuk pair telefon';
+      img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(r.qr)));
+      $('qrBox').replaceChildren(img); $('link').textContent = r.link;
+    }
+    tick(); ticker = setInterval(tick, 1000);
+  } catch (e) { setLive('off', 'Tak berjaya (' + e.message + ').', 'Cuba lagi'); }
+}
+
+async function tick() {
+  if (!session) return;
+  const left = Math.max(0, session.expiresAt - Date.now());
+  bar(left / session.total);
+  const s = await loadStatus();
+  if (!ticker) return;
+  if (s && s.claims > session.claims) {
+    clearInterval(ticker); ticker = null; showView('doneView'); bar(0); setLive('ok', 'Dah pair');
+  } else if (left === 0) {
+    clearInterval(ticker); ticker = null;
+    if (mode === 'pin') setPin(null);
+    setLive('off', (mode === 'pin' ? 'PIN' : 'QR') + ' dah tamat.', mode === 'pin' ? 'PIN baru' : 'QR baru');
+  } else {
+    setLive('', 'Menunggu telefon · tamat dalam ');
+    const t = document.createElement('span'); t.className = 'mono'; t.textContent = mmss(left); $('liveText').append(t);
+  }
+}
+
+async function closePairing() {
+  clearInterval(ticker); ticker = null; session = null;
+  $('stage').hidden = true; $('pairOpen').hidden = false;
+  await api('/api/pair/cancel', 'POST').catch(() => {});
+}
+
+$('pairOpen').onclick = () => start('pin');
+$('tabPin').onclick = () => { if (mode !== 'pin' || !ticker) start('pin'); };
+$('tabQr').onclick = () => { if (mode !== 'qr' || !ticker) start('qr'); };
+$('pairClose').onclick = closePairing;
+$('copy').onclick = () => { navigator.clipboard.writeText($('link').textContent).then(() => { $('copy').textContent = 'Disalin'; setTimeout(() => { $('copy').textContent = 'Salin'; }, 1500); }); };
+
+// ---------------------------------------------------------------- forget every phone
 $('forget').onclick = async () => {
   if ($('forget').dataset.sure !== '1') { $('forget').dataset.sure = '1'; $('forget').textContent = 'Tekan sekali lagi untuk sahkan'; return; }
   await api('/api/pair/forget', 'POST'); $('forget').dataset.sure = ''; $('forget').textContent = 'Lupakan semua telefon';
@@ -194,17 +306,48 @@ $('loginOn').onchange = async () => {
 };
 
 // the address a phone opens in its browser (the agent serves the panel there)
-api('/api/pair/web').then((w) => {
-  if (!w.urls.length) { $('webUrl').textContent = 'Tiada Wi-Fi'; return; }
-  $('webUrl').textContent = w.urls[0];
-  $('webOther').textContent = w.urls.length > 1 ? 'Alamat lain (contoh Tailscale): ' + w.urls.slice(1).join(', ') : '';
+// With Tailscale's HTTPS certificate the browser trusts the computer (no warning); without it, the Wi-Fi address and its warning.
+function showWeb(w) {
+  const ts = w.tailscale || {}, secure = !!w.secure;
+  const box = $('tsBox');
+  box.hidden = false; $('tsActions').hidden = true;
+  if (secure) {
+    box.className = 'ts ok'; $('tsIcon').textContent = '🔒';
+    $('tsTitle').textContent = 'Selamat melalui Tailscale';
+    $('tsText').textContent = 'Komputer ni guna sijil sebenar untuk ' + ts.name + '. Browser terus percaya: takde amaran, dan takde orang dalam Wi-Fi boleh menyamar jadi komputer ni.' +
+      (ts.expires ? ' Sijil diperbaharui sendiri (sekarang sah hingga ' + new Date(ts.expires).toLocaleDateString() + ').' : '');
+  } else if (ts.state === 'httpsoff' || ts.state === 'failed') {
+    box.className = 'ts todo'; $('tsIcon').textContent = '⚠️';
+    $('tsTitle').textContent = ts.state === 'httpsoff' ? 'Satu langkah lagi untuk sambungan selamat' : 'Tak dapat sijil Tailscale';
+    $('tsText').textContent = ts.state === 'httpsoff'
+      ? 'Tailscale dah jalan (' + ts.name + '), tapi HTTPS belum dihidupkan. Di Tailscale admin › DNS, tekan "Enable HTTPS" (sekali je untuk semua komputer), kemudian tekan Semak semula.'
+      : 'HTTPS dah hidup tapi "tailscale cert" gagal. Cuba Semak semula sekejap lagi; DeskDeck akan cuba sendiri setiap 2 minit.';
+    $('tsActions').hidden = false;
+  } else {
+    box.className = 'ts'; $('tsIcon').textContent = 'ℹ️';
+    $('tsTitle').textContent = 'Nak buang amaran sijil?';
+    $('tsText').textContent = 'Pasang Tailscale di komputer ni dan di telefon, dan hidupkan HTTPS di Tailscale admin › DNS. DeskDeck akan guna sijil sebenar dengan sendiri.';
+  }
+  $('stepTs').hidden = !secure; $('stepWarn').hidden = secure;
+  const first = w.secure || w.urls[0];
+  if (!first) { $('webUrl').textContent = 'Tiada Wi-Fi'; $('webQr').replaceChildren(); return; }
+  $('webUrl').textContent = first;
+  const others = w.urls.filter((u) => u !== first);
+  $('webOther').textContent = !others.length ? '' : secure
+    ? 'Tanpa Tailscale di telefon: ' + others.join(', ') + ' (browser beri amaran sijil).'
+    : 'Alamat lain (contoh Tailscale): ' + others.join(', ');
   const img = new Image(); img.alt = 'QR code alamat DeskDeck untuk telefon';
   img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(w.qr)));
   $('webQr').replaceChildren(img);
-}).catch(() => {});
+}
+api('/api/pair/web').then(showWeb).catch(() => {});
+$('tsRetry').onclick = async () => {
+  $('tsRetry').disabled = true; $('tsRetry').textContent = 'Menyemak…';
+  try { showWeb(await api('/api/pair/tailscale', 'POST')); } catch (_) {}
+  $('tsRetry').disabled = false; $('tsRetry').textContent = 'Semak semula';
+};
 loadStatus().then((s) => { if (s) $('webCheck').textContent = s.check; });
 $('pc').textContent = location.hostname;
-loadStatus();
 </script>
 </body>
 </html>

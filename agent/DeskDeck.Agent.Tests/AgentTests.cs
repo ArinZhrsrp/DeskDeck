@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using DeskDeck.Agent;
 using Xunit;
 
@@ -242,4 +244,57 @@ public class LoginItemTests
         finally { LoginItem.MacPlist = saved; if (Directory.Exists(dir)) Directory.Delete(dir, true); }
     }
 #endif
+}
+
+public class TailscaleCertTests
+{
+    [Fact]
+    public void ParseStatus_ReadsNameAndWhetherHttpsIsOn()
+    {
+        const string on = """{"BackendState":"Running","Self":{"DNSName":"desk.tail1.ts.net."},"CertDomains":["desk.tail1.ts.net"]}""";
+        const string off = """{"BackendState":"Running","Self":{"DNSName":"desk.tail1.ts.net."},"CertDomains":null}""";
+        const string stopped = """{"BackendState":"Stopped","Self":{"DNSName":"desk.tail1.ts.net."}}""";
+        Assert.Equal(("desk.tail1.ts.net", true), TailscaleCert.ParseStatus(on));
+        Assert.Equal(("desk.tail1.ts.net", false), TailscaleCert.ParseStatus(off));
+        Assert.Equal(((string?)null, false), TailscaleCert.ParseStatus(stopped));
+        Assert.Equal(((string?)null, false), TailscaleCert.ParseStatus("not json"));
+        Assert.Equal(((string?)null, false), TailscaleCert.ParseStatus(null));
+    }
+
+    [Fact]
+    public void FromPem_LoadsTheLeafWithItsKeyAndTheIntermediate()
+    {
+        using var rootKey = ECDsa.Create(); using var midKey = ECDsa.Create(); using var leafKey = ECDsa.Create();
+        static CertificateRequest Req(string cn, ECDsa key, bool ca)
+        {
+            var r = new CertificateRequest(cn, key, HashAlgorithmName.SHA256);
+            r.CertificateExtensions.Add(new X509BasicConstraintsExtension(ca, false, 0, true));
+            if (ca) r.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign, true));
+            return r;
+        }
+        var from = DateTimeOffset.UtcNow.AddDays(-1);
+        using var root = Req("CN=Test Root", rootKey, true).CreateSelfSigned(from, from.AddDays(400));
+        using var mid = Req("CN=Test Intermediate", midKey, true).Create(root, from, from.AddDays(300), [5, 6, 7, 8]);
+        using var midWithKey = mid.CopyWithPrivateKey(midKey);
+        var notAfter = DateTimeOffset.UtcNow.AddDays(90);
+        using var leaf = Req("CN=desk.tail1.ts.net", leafKey, false).Create(midWithKey, from, notAfter, [1, 2, 3, 4]);
+        // what `tailscale cert --cert-file - --key-file -` prints: the chain without its root, leaf first, then the key
+        var pem = leaf.ExportCertificatePem() + "\n" + mid.ExportCertificatePem() + "\n" + leafKey.ExportPkcs8PrivateKeyPem() + "\n";
+
+        var made = TailscaleCert.FromPem(pem);
+        Assert.NotNull(made);
+        Assert.Equal(leaf.Thumbprint, made.Value.Context.TargetCertificate.Thumbprint);
+        Assert.True(made.Value.Context.TargetCertificate.HasPrivateKey);
+        Assert.Contains(made.Value.Context.IntermediateCertificates, c => c.Thumbprint == mid.Thumbprint);
+        Assert.InRange((made.Value.Expires - notAfter).Duration().TotalSeconds, 0, 1);
+        Assert.Null(TailscaleCert.FromPem("garbage"));
+    }
+
+    [Fact]
+    public void For_GivesNothingBeforeACertificateIsReady()
+    {
+        var ts = new TailscaleCert();
+        Assert.Null(ts.For("desk.tail1.ts.net"));
+        Assert.Null(ts.For(null));
+    }
 }

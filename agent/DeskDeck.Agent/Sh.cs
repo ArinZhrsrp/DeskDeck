@@ -7,12 +7,16 @@ public static class Sh
 {
     public static string? Run(string tool, params string[] args) => RunWithTimeout(3000, tool, args);
 
-    public static string? RunWithTimeout(int timeoutMs, string tool, params string[] args)
+    public static string? RunWithTimeout(int timeoutMs, string tool, params string[] args) => RunWithTimeout(timeoutMs, null, tool, args);
+
+    /// <summary>The same, with extra environment variables for the helper.</summary>
+    public static string? RunWithTimeout(int timeoutMs, IReadOnlyDictionary<string, string>? env, string tool, params string[] args)
     {
         try
         {
             var psi = new ProcessStartInfo(tool) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
             foreach (var a in args) psi.ArgumentList.Add(a);
+            if (env is not null) foreach (var (k, v) in env) psi.Environment[k] = v;
             using var p = Process.Start(psi);
             if (p is null) return null;
             var output = p.StandardOutput.ReadToEndAsync();
