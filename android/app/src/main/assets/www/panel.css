@@ -1,15 +1,23 @@
-/* DeskDeck panel: a dark desk display (one look on purpose: it sits on a desk all day). Pages scroll sideways with
-   snap; every list scrolls inside its own box so a swipe there never turns the page. */
+/* DeskDeck panel: frosted-glass cards over a moonlit lake (bg.jpg), one look on purpose: it sits on a desk all day.
+   Pages scroll sideways with snap; every list scrolls inside its own box so a swipe there never turns the page. */
 :root {
-  --bg: #0b0f14; --surface: #121821; --raised: #18202b; --line: #232d3a; --fg: #e8eef5; --muted: #8796a8;
-  --accent: #5cc8b0; --accent-dim: #1d3b37; --warn: #f2b84b; --bad: #ff7b72;
-  --cpu: #5cc8b0; --gpu: #8fb3ff; --ram: #c79bff; --net: #f2b84b;
+  --bg: #2a2c4a;                                   /* under the picture while it loads */
+  --surface: rgba(255, 255, 255, .10);             /* glass card */
+  --raised: rgba(255, 255, 255, .09);              /* a row or button on the glass */
+  --line: rgba(255, 255, 255, .20);
+  --fg: #f6f4ff; --muted: #c9c8e0;
+  --accent: #f6bcd6; --accent-dim: rgba(246, 188, 214, .24); --warn: #ffd28a; --bad: #ff8f86;
+  --cpu: #8fe6d3; --gpu: #aec7ff; --ram: #dbb8ff; --net: #ffd28a;
+  --glass-blur: blur(18px) saturate(140%);
+  --glass-shadow: 0 10px 28px rgba(12, 12, 36, .28), inset 0 1px 0 rgba(255, 255, 255, .22);
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; margin: 0; }
 body {
-  background: var(--bg); color: var(--fg); overflow: hidden; user-select: none; -webkit-user-select: none;
+  /* a light veil, darker at the bottom, keeps the text readable over the bright moon */
+  background: linear-gradient(180deg, rgba(16, 16, 40, .30), rgba(16, 16, 40, .55)), url("bg.jpg") center / cover no-repeat, var(--bg);
+  color: var(--fg); overflow: hidden; user-select: none; -webkit-user-select: none;
   font: 15px/1.35 -apple-system, "SF Pro Text", Roboto, "Segoe UI", system-ui, sans-serif;
   display: flex; flex-direction: column;
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
@@ -17,6 +25,17 @@ body {
 button { font: inherit; color: inherit; background: var(--raised); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; cursor: pointer; }
 button:active { background: var(--accent-dim); border-color: var(--accent); }
 button:disabled { opacity: .45; }
+
+/* ---------- glass ---------- */
+.meter, .player, .col, .card, .dots button, .toast {
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+}
+.conn, .clock { text-shadow: 0 1px 3px rgba(10, 10, 30, .55); }
+/* a WebView without backdrop-filter (old Android) gets cards solid enough to read on */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --surface: rgba(34, 34, 66, .78); --raised: rgba(255, 255, 255, .08); }
+}
 
 /* ---------- top bar ---------- */
 .top { display: flex; align-items: center; gap: 12px; padding: 8px 14px 4px; min-height: 34px; }
