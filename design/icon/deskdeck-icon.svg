@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- DeskDeck app icon: a deck of glass panel cards under a moonlit night sky (the panel's own look). Full bleed:
+       iOS and Android mask the corners themselves. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#262a63"/>
+      <stop offset="0.55" stop-color="#171a40"/>
+      <stop offset="1" stop-color="#0b0d22"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.78" cy="0.2" r="0.6">
+      <stop offset="0" stop-color="#a9b8ff" stop-opacity="0.45"/>
+      <stop offset="0.45" stop-color="#6f7fe0" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#6f7fe0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.10"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.18"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffc06b"/>
+      <stop offset="1" stop-color="#ff8a3d"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#04050f" flood-opacity="0.55"/>
+    </filter>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+    <mask id="crescent">
+      <rect width="1024" height="1024" fill="#000"/>
+      <circle cx="792" cy="214" r="74" fill="#fff"/>
+      <circle cx="826" cy="190" r="66" fill="#000"/>
+    </mask>
+  </defs>
+
+  <!-- night sky (Android: the adaptive icon background) -->
+  <g id="bg">
+  <rect width="1024" height="1024" fill="url(#sky)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+  <g fill="#ffffff">
+    <circle cx="214" cy="190" r="5" opacity="0.7"/>
+    <circle cx="320" cy="122" r="3.5" opacity="0.5"/>
+    <circle cx="610" cy="150" r="4" opacity="0.55"/>
+    <circle cx="150" cy="318" r="3" opacity="0.4"/>
+    <circle cx="905" cy="372" r="3.5" opacity="0.45"/>
+  </g>
+  </g>
+
+  <!-- the moon and the deck (Android: the adaptive icon foreground) -->
+  <g id="fg">
+  <circle cx="792" cy="214" r="74" fill="#fff3d6" opacity="0.35" filter="url(#soft)" mask="url(#crescent)"/>
+  <rect width="1024" height="1024" fill="#fff6df" mask="url(#crescent)"/>
+  <g transform="translate(512 600)">
+    <g transform="translate(0 -34) rotate(-9)">
+      <rect x="-300" y="-196" width="600" height="380" rx="58" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.10" stroke-width="3"/>
+    </g>
+    <g transform="translate(0 -18) rotate(-4)">
+      <rect x="-300" y="-196" width="600" height="380" rx="58" fill="#ffffff" fill-opacity="0.09" stroke="#ffffff" stroke-opacity="0.18" stroke-width="3"/>
+    </g>
+    <g filter="url(#shadow)">
+      <rect x="-300" y="-180" width="600" height="380" rx="58" fill="#1d2150" fill-opacity="0.55"/>
+      <rect x="-300" y="-180" width="600" height="380" rx="58" fill="url(#glass)" stroke="url(#edge)" stroke-width="5"/>
+    </g>
+    <!-- the panel's tiles: one amber (now playing / the moved window), three glass -->
+    <rect x="-246" y="-128" width="236" height="132" rx="30" fill="url(#amber)"/>
+    <rect x="12" y="-128" width="236" height="132" rx="30" fill="#ffffff" fill-opacity="0.62"/>
+    <rect x="-246" y="26" width="236" height="122" rx="30" fill="#ffffff" fill-opacity="0.38"/>
+    <rect x="12" y="26" width="236" height="122" rx="30" fill="#ffffff" fill-opacity="0.38"/>
+    <!-- a play glyph on the amber tile -->
+    <path d="M-150 -92 L-150 -32 L-98 -62 Z" fill="#ffffff" fill-opacity="0.95" stroke="#ffffff" stroke-width="10" stroke-linejoin="round"/>
+  </g>
+  </g>
+</svg>
